@@ -62,11 +62,17 @@ pub(super) fn moving(abs: f64, rel: f64) -> Margin {
 
 pub(super) const MIB: f64 = 1024.0 * 1024.0;
 
+/// What stands for a value TuxVitals does not show.
+const NOT_SHOWN: &str = "(not shown)";
+
 #[derive(Default)]
 pub(super) struct Report {
     pub(super) checks: Vec<Check>,
     /// Tools that are missing or failed, said once each.
     pub(super) missing: Vec<String>,
+    /// Names a person gave, with what stands for them where a tool's message
+    /// repeats one.
+    pub(super) private: Vec<(String, String)>,
 }
 
 impl Report {
@@ -97,7 +103,7 @@ impl Report {
                 Verdict::NoReference(format!("{source} does not report it")),
             ),
             (None, Ok(Some(r))) => (
-                String::from("(not shown)"),
+                String::from(NOT_SHOWN),
                 fmt(Some(r), unit),
                 Verdict::NotShown,
             ),
@@ -174,7 +180,7 @@ impl Report {
         source: &str,
         same: impl Fn(&str, &str) -> bool,
     ) {
-        let shown_text = shown.unwrap_or("(not shown)").to_owned();
+        let shown_text = shown.unwrap_or(NOT_SHOWN).to_owned();
         let (reference_text, verdict) = match reference {
             Err(why) => (String::from("—"), Verdict::NoReference(why)),
             Ok(None) => (
@@ -200,19 +206,38 @@ impl Report {
         });
     }
 
+    /// Show a stand-in for both values of the line just added: compared as
+    /// they are, and never printed, as the report is made to be posted.
+    pub(super) fn hide_values(&mut self, stand_in: impl Fn(&str) -> String) {
+        let Some(last) = self.checks.last_mut() else {
+            return;
+        };
+        let unknown = |text: &str| text == "—" || text == NOT_SHOWN;
+        for text in [&mut last.shown, &mut last.reference] {
+            if !unknown(text) {
+                *text = stand_in(text);
+            }
+        }
+    }
+
     /// A tool's output, or the reason it is not there (said once).
     pub(super) fn tool(&mut self, program: &str, args: &[&str]) -> Result<String, String> {
-        run(program, args).inspect_err(|why| {
-            if !self.missing.contains(why) {
+        run(program, args).map_err(|why| {
+            let why = self
+                .private
+                .iter()
+                .fold(why, |text, (name, stand_in)| text.replace(name, stand_in));
+            if !self.missing.contains(&why) {
                 self.missing.push(why.clone());
             }
+            why
         })
     }
 }
 
 pub(super) fn fmt(v: Option<f64>, unit: &str) -> String {
     let Some(v) = v else {
-        return String::from("(not shown)");
+        return String::from(NOT_SHOWN);
     };
     match unit {
         "B" => {
@@ -356,6 +381,22 @@ mod tests {
             ]
         );
         assert!(render(&r.checks).contains("1 differ"));
+    }
+
+    #[test]
+    fn private_values_are_compared_and_not_printed() {
+        let mut r = Report::default();
+        r.text("S", "a", Some("Zara's"), Ok(Some("Zara's".into())), "t");
+        r.hide_values(|_| String::from("(left out)"));
+        r.text("S", "b", Some("Zara's"), Ok(Some("Other".into())), "t");
+        r.hide_values(|_| String::from("(left out)"));
+        r.text("S", "c", None, Err("no tool".into()), "t");
+        r.hide_values(|_| String::from("(left out)"));
+        assert_eq!(r.checks[0].verdict, Verdict::Match);
+        assert_eq!(r.checks[1].verdict, Verdict::Differs);
+        assert_eq!(r.checks[2].shown, NOT_SHOWN);
+        let text = render(&r.checks);
+        assert!(!text.contains("Zara") && !text.contains("Other"), "{text}");
     }
 
     #[test]

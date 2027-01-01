@@ -29,6 +29,7 @@ pub(super) fn compare(r: &mut Report, snap: &Snapshot) {
         user,
         "id -un",
     );
+    r.hide_values(|_| String::from("(left out)"));
     let rss = r
         .tool("ps", &["-o", "rss=", "-p", &me.to_string()])
         .map(|t| number(&t).map(|kib| kib * 1024.0));

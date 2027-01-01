@@ -24,6 +24,7 @@
 mod scrub;
 
 use crate::SysRoot;
+pub(crate) use scrub::{interface_name, PathNames};
 use scrub::{is_private, Scrubber};
 use std::collections::HashSet;
 use std::fs;

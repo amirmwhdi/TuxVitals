@@ -29,6 +29,10 @@ body:
     id: check
     attributes:
       label: Output of `tuxvitals --check-readings`
+      description: >-
+        Issues are public. Names of networks, people and folders and most of
+        each hardware address are left out after version 0.8.0; take them out
+        yourself from what version 0.8.0 or older printed.
       render: text
   - type: textarea
     id: dump
