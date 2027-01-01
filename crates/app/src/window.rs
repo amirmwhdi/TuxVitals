@@ -138,6 +138,11 @@ fn open(app: &adw::Application) -> Window {
     add_page_actions(app, &window, &pages);
     crate::shortcuts::set_accels(app);
     connect_close(&window);
+    window.connect_suspended_notify(glib::clone!(
+        #[weak]
+        pages,
+        move |window| pages.set_unseen(window.is_suspended())
+    ));
 
     // Sample and feed every page from the channel.
     let (tx, rx) = async_channel::bounded::<Snapshot>(1);

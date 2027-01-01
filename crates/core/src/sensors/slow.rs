@@ -27,6 +27,11 @@ pub const BATTERY: Duration = Duration::from_secs(10);
 /// powered up for the reading.
 pub const AMBIENT: Duration = Duration::from_secs(5);
 
+/// What the firmware answers: a Wi-Fi card's own temperature, and the thermal
+/// zones of a laptop's ACPI tables, whose code the kernel runs for each
+/// reading. A third of a millisecond each, and they change slowly.
+pub const FIRMWARE: Duration = Duration::from_secs(5);
+
 /// How often a drive with this hwmon driver is asked.
 pub fn drive(driver: &str) -> Duration {
     match driver {
