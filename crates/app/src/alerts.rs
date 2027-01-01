@@ -3,8 +3,9 @@
 //! Every tick the snapshot is checked against the limits set in
 //! Preferences. A value must stay past its limit for a while before an alert
 //! is sent (a short spike is not news), an alert is sent once, and it is
-//! withdrawn when the value has come back a margin below the limit, so a
-//! value that hovers at the limit does not send a stream of them.
+//! withdrawn when the value has come back a margin below the limit and stayed
+//! there for a while, so a value that hovers at the limit, or a card that
+//! catches its breath, does not send a stream of them.
 //!
 //! One thing sends one alert: a hot graphics card is one, whichever of its
 //! limits it passes, and so is an app, however many of its processes are
@@ -27,6 +28,8 @@ pub struct Trigger {
     since: Option<Instant>,
     /// Under the limit since when, while `since` still runs.
     under: Option<Instant>,
+    /// Back on the right side since when, while the alert is out.
+    calm: Option<Instant>,
     sent: bool,
 }
 
@@ -42,10 +45,15 @@ impl Trigger {
     /// a margin on the right side of it; `hold`: how long it must stay past.
     /// A dip under the limit shorter than a fifth of the hold does not start
     /// the wait over: a sensor flickers around a limit, and a busy process
-    /// has a slow second now and then.
+    /// has a slow second now and then. For the same reason an alert that is
+    /// out goes only when the value has been back as long as it had to be past
+    /// the limit, or for [`CALM`].
     pub fn step(&mut self, past: bool, back: bool, hold: Duration, now: Instant) -> Option<Change> {
         let long_dip =
             |under: Instant| now.saturating_duration_since(under) >= hold / 5 && !hold.is_zero();
+        if past || !back {
+            self.calm = None;
+        }
         if past {
             if self.under.take().is_some_and(long_dip) {
                 self.since = None;
@@ -62,8 +70,11 @@ impl Trigger {
             self.since = None;
         }
         if self.sent && back {
-            *self = Self::default();
-            return Some(Change::Withdraw);
+            let calm = *self.calm.get_or_insert(now);
+            if now.saturating_duration_since(calm) >= hold.min(CALM) {
+                *self = Self::default();
+                return Some(Change::Withdraw);
+            }
         }
         None
     }
@@ -75,6 +86,8 @@ const HOLD_MEMORY: Duration = Duration::from_secs(30);
 const HOLD_DISK: Duration = Duration::ZERO;
 const HOLD_PROCESS: Duration = Duration::from_secs(5 * 60);
 const HOLD_GPU_SLOWDOWN: Duration = Duration::from_secs(60);
+/// The longest a value has to be back before its alert goes.
+const CALM: Duration = Duration::from_secs(60);
 /// A graphics card's sensor this close to where it slows down is news.
 pub const GPU_NEAR_LIMIT_C: f32 = 10.0;
 const GPU_VRAM_FULL: f32 = 0.95;
@@ -551,11 +564,31 @@ mod tests {
         assert_eq!(t.step(true, false, hold, at(30)), None);
         // Just under the limit but not back by the margin: it stays.
         assert_eq!(t.step(false, false, hold, at(31)), None);
-        // Back by the margin: withdrawn, and can come again.
-        assert_eq!(t.step(false, true, hold, at(32)), Some(Change::Withdraw));
-        assert_eq!(t.step(false, true, hold, at(33)), None);
-        assert_eq!(t.step(true, false, hold, at(34)), None);
-        assert_eq!(t.step(true, false, hold, at(44)), Some(Change::Send));
+        // Back by the margin, and past it again: still the same alert.
+        assert_eq!(t.step(false, true, hold, at(32)), None);
+        assert_eq!(t.step(true, false, hold, at(33)), None);
+        assert_eq!(t.step(false, true, hold, at(34)), None);
+        assert_eq!(t.step(false, true, hold, at(43)), None);
+        // Back for as long as it took to come: withdrawn, and can come again.
+        assert_eq!(t.step(false, true, hold, at(44)), Some(Change::Withdraw));
+        assert_eq!(t.step(false, true, hold, at(45)), None);
+        assert_eq!(t.step(true, false, hold, at(46)), None);
+        assert_eq!(t.step(true, false, hold, at(56)), Some(Change::Send));
+    }
+
+    #[test]
+    fn a_card_at_its_power_limit_for_hours_is_one_alert() {
+        let t0 = Instant::now();
+        let mut t = Trigger::default();
+        // Every 65 seconds a loading screen gives it ten seconds of rest.
+        let changes: Vec<Change> = (0..3600)
+            .filter_map(|s| {
+                let slowed = s % 65 < 55;
+                let now = t0 + Duration::from_secs(s);
+                t.step(slowed, !slowed, HOLD_GPU_SLOWDOWN, now)
+            })
+            .collect();
+        assert_eq!(changes, [Change::Send]);
     }
 
     #[test]
@@ -685,6 +718,11 @@ mod tests {
         }
         assert_eq!(
             busy_requests(&mut state, &list, &[], at(302)),
+            [],
+            "a pause between two frames"
+        );
+        assert_eq!(
+            busy_requests(&mut state, &list, &[], at(362)),
             [Request::Withdraw("busy-org.blender.Blender".into())]
         );
     }
