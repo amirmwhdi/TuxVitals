@@ -112,9 +112,8 @@ fn is_distinct(serial: &str) -> bool {
 
 /// `0000:00:14.0`.
 fn is_pci_address(text: &str) -> bool {
-    let hex = |part: &str, len: usize| {
-        part.len() == len && part.bytes().all(|b| b.is_ascii_hexdigit())
-    };
+    let hex =
+        |part: &str, len: usize| part.len() == len && part.bytes().all(|b| b.is_ascii_hexdigit());
     let parts: Vec<&str> = text.split([':', '.']).collect();
     matches!(parts.as_slice(), [domain, bus, device, function]
         if hex(domain, 4) && hex(bus, 2) && hex(device, 2) && hex(function, 1))
@@ -925,13 +924,35 @@ mod tests {
     #[test]
     fn drives_by_the_exact_form_of_their_names() {
         for drive in [
-            "sda", "sda1", "sdab12", "vdb2", "xvda1", "nvme0n1", "nvme0n1p2", "mmcblk0p1", "dm-3",
-            "md127", "md0p1", "sr0", "loop12", "zram0", "zd16p1", "nbd0", "bcache0", "fuse",
+            "sda",
+            "sda1",
+            "sdab12",
+            "vdb2",
+            "xvda1",
+            "nvme0n1",
+            "nvme0n1p2",
+            "mmcblk0p1",
+            "dm-3",
+            "md127",
+            "md0p1",
+            "sr0",
+            "loop12",
+            "zram0",
+            "zd16p1",
+            "nbd0",
+            "bcache0",
+            "fuse",
         ] {
             assert!(is_block_device(drive), "{drive}");
         }
         for name in [
-            "srikanth", "ramonfotos", "sdcard", "mdbackup", "vdrive", "nvme", "fusebox",
+            "srikanth",
+            "ramonfotos",
+            "sdcard",
+            "mdbackup",
+            "vdrive",
+            "nvme",
+            "fusebox",
         ] {
             assert!(!is_block_device(name), "{name}");
         }

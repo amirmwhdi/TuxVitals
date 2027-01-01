@@ -131,7 +131,7 @@ async fn end(toasts: adw::ToastOverlay, name: String, targets: Vec<Key>, signal:
     .await
     .unwrap_or_default();
     if let Some(message) = failure_text(&results, targets.len()) {
-        toasts.add_toast(toast::plain(&message));
+        toast::on_screen(&toasts).add_toast(toast::plain(&message));
     }
     // Those the signal reached.
     let reached: Vec<Key> = targets
@@ -155,6 +155,8 @@ async fn end(toasts: adw::ToastOverlay, name: String, targets: Vec<Key>, signal:
     if left.is_empty() {
         return;
     }
+    // The details window this began in may be closed by now.
+    let toasts = toast::on_screen(&toasts);
     if signal == ProcessSignal::ForceStop {
         toasts.add_toast(toast::plain(&format::fmt(
             "“{name}” cannot stop yet: it waits for a drive or a device",

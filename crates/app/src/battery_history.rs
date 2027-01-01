@@ -83,7 +83,7 @@ impl Session {
     /// for sessions long enough to say.
     pub fn per_hour(&self) -> Option<f32> {
         let hours = self.seconds() as f32 / 3600.0;
-        (self.seconds() >= 10 * 60).then(|| (self.to - self.from) / hours)
+        (self.seconds() >= 10 * 60).then_some((self.to - self.from) / hours)
     }
 }
 
