@@ -488,18 +488,12 @@ fn scan(root: &SysRoot) -> Result<Vec<ChipPlan>, CollectError> {
     Ok(chips)
 }
 
-/// Drop what the graphics and battery collectors read themselves. Besides
-/// costing twice, it would undo their care: any read of a graphics card's
-/// files wakes it or restarts the wait before it sleeps, so a card that may
-/// sleep (`power/control` is `auto`) is not touched here at all.
+/// Drop what the graphics and battery collectors read themselves, which would
+/// cost twice.
 fn leave_to_its_page(chip: &mut ChipPlan) {
     if chip.kind == ChipKind::Gpu {
         chip.temps.clear();
         chip.fans.clear();
-        let may_sleep = read_trimmed(&chip.path.join("device/power/control"));
-        if may_sleep.as_deref() == Some("auto") {
-            chip.measures.clear();
-        }
     }
     chip.measures
         .retain(|m| !page_shows(chip.kind, &chip.driver, m.kind));
@@ -518,6 +512,16 @@ fn read_every(kind: ChipKind, driver: &str) -> Duration {
 
 fn scan_chip(dir: &Path) -> Option<ChipPlan> {
     let driver = read_trimmed(&dir.join("name"))?;
+    // Any read of a graphics card's values, a limit or a fan's mode too,
+    // wakes it or restarts the wait before it sleeps: one that may sleep is
+    // left to the graphics collector, which takes care of that. Its name and
+    // `power/control` come from the kernel's memory.
+    let kind = chip_kind(&driver);
+    if kind == ChipKind::Gpu
+        && read_trimmed(&dir.join("device/power/control")).as_deref() == Some("auto")
+    {
+        return None;
+    }
     let mut temps = Vec::new();
     let mut fans = Vec::new();
     let mut measures = Vec::new();
@@ -600,7 +604,6 @@ fn scan_chip(dir: &Path) -> Option<ChipPlan> {
     if temps.is_empty() && fans.is_empty() && measures.is_empty() {
         return None;
     }
-    let kind = chip_kind(&driver);
     let model = (kind == ChipKind::Storage)
         .then(|| read_trimmed(&dir.join("device/model")))
         .flatten()

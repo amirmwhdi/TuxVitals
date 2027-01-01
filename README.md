@@ -256,6 +256,8 @@ management controller) are listed on the overview, without a page.
 - SATA drives show a temperature through UDisks when the kernel's
   `drivetemp` module is not loaded. Drive health comes from UDisks too, so
   it needs UDisks running. UDisks refreshes both about every ten minutes.
+  A hard disk nobody uses is not asked through `drivetemp`, as some would
+  never spin down then; the last value from UDisks shows instead.
 - ZFS shows one line per pool, adding up its mounted datasets; snapshots and
   datasets that are not mounted are not in it.
 - Inside Flatpak only the drives the sandbox sees are listed on the Disks
@@ -474,6 +476,8 @@ sudo tuxvitals --check-readings   # power, installed memory, SATA drive temperat
 Each value is marked `ok`, `~` (a value that moves, read a moment apart),
 `DIFF` (wrong), `MISS` (a tool reports it and TuxVitals does not) or `-`
 (no tool to compare with, and why). Install `lm-sensors` for the sensors.
+Names of networks, people and folders, and most of each hardware address, are
+compared but not printed.
 
 When a value is wrong or missing on your hardware, also attach a copy of the
 system files TuxVitals reads:

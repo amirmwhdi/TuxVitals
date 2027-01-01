@@ -94,10 +94,7 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
     let adapter = format!("{usb_wifi}/net/wlxb827eb654321");
     t.write(&format!("{usb_wifi}/serial"), "1000\n");
     t.link("sys/bus/usb/devices/1-2", usb_wifi);
-    t.write(
-        &format!("{adapter}/uevent"),
-        "INTERFACE=wlxb827eb654321\n",
-    );
+    t.write(&format!("{adapter}/uevent"), "INTERFACE=wlxb827eb654321\n");
     t.write(&format!("{adapter}/speed"), "1000\n");
     t.link("sys/class/net/wlxb827eb654321", &adapter);
     // A network card for InfiniBand, and a bond that asks the router.
@@ -378,6 +375,39 @@ mod filesystems {
         assert_eq!(disks.len(), 1);
         assert_eq!(disks[0].name, "nvme0n1");
     }
+
+    #[test]
+    fn an_empty_dvd_drive_and_a_floppy_drive_are_no_disks() {
+        let t = drives("empty-drives", "");
+        for (name, size) in [
+            ("sda", "2097151"),
+            ("sr0", "2097151"),
+            ("sr1", "8946816"),
+            ("fd0", "8"),
+        ] {
+            t.write(&format!("sys/block/{name}/device/model"), "Drive\n");
+            t.write(&format!("sys/block/{name}/size"), &format!("{size}\n"));
+        }
+        let line = |n: u32, name: &str| format!("{n} 0 {name} 1 0 2 0 1 0 2 0 0 0 0\n");
+        t.write(
+            "proc/diskstats",
+            &[
+                line(8, "sda"),
+                line(11, "sr0"),
+                line(11, "sr1"),
+                line(2, "fd0"),
+            ]
+            .concat(),
+        );
+        let root = t.root();
+        let mut c = DiskCollector::new(&root).unwrap();
+        let mut snap = Snapshot::new();
+        c.collect(&root, &mut snap).unwrap();
+        let disks = snap.disk.unwrap().disks;
+        let names: Vec<_> = disks.iter().map(|d| d.name.as_str()).collect();
+        // The one with a disc in it stays.
+        assert_eq!(names, ["sda", "sr1"]);
+    }
 }
 
 mod sensors {
@@ -432,6 +462,36 @@ mod sensors {
         assert!(cards[0].temperatures.is_empty() && cards[0].fans.is_empty());
         let kinds: Vec<_> = cards[0].measures.iter().map(|m| m.kind).collect();
         assert_eq!(kinds, [MeasureKind::Current]);
+    }
+
+    #[test]
+    fn looking_for_sensors_wakes_no_graphics_card() {
+        let t = Tree::new("sensors-gpu-asleep");
+        let card = "sys/devices/pci0000:00/0000:03:00.0";
+        chip(&t, 0, card, "xe", &[("temp2_input", "50000")]);
+        t.write(&format!("{card}/power/control"), "auto\n");
+        // Reading a named pipe nobody writes to hangs: a card's files that
+        // are read at all stop the search.
+        for file in ["temp2_crit", "temp2_label", "pwm1", "pwm1_enable"] {
+            let path = t.0.join(format!("sys/class/hwmon/hwmon0/{file}"));
+            let made = std::process::Command::new("mkfifo").arg(path).status();
+            assert!(made.unwrap().success());
+        }
+        chip(
+            &t,
+            1,
+            "sys/devices/platform/cpu",
+            "k10temp",
+            &[("temp1_input", "40000")],
+        );
+        let root = t.root();
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let s = read(&mut SensorCollector::new(&root).unwrap(), &root);
+            let _ = done.send(s.chips.len());
+        });
+        let chips = finished.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(chips, Ok(1), "a sleeping card's file was read");
     }
 
     #[test]
