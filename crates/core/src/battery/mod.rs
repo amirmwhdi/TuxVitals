@@ -292,7 +292,7 @@ impl BatteryCollector {
             batteries: self
                 .detectors
                 .iter_mut()
-                .map(|d| {
+                .filter_map(|d| {
                     if plugged_changed {
                         // The rate turned around: start the average again.
                         d.rate = None;
@@ -347,8 +347,14 @@ fn time_remaining(
     }
 }
 
-fn read_battery(det: &mut BatteryDetector) -> BatteryDevice {
+/// `None` for a battery that is not there (taken out since the last search, or
+/// an empty bay that keeps its entry) or does not tell its charge: no charge
+/// is not an empty battery.
+fn read_battery(det: &mut BatteryDetector) -> Option<BatteryDevice> {
     let path = det.path.clone();
+    if read_trimmed(&path, "present").as_deref() == Some("0") {
+        return None;
+    }
     let read_u64 = |file: &str| -> Option<u64> { read_trimmed(&path, file)?.parse().ok() };
     // Some drivers report the discharge current or power as a negative number.
     let read_abs = |file: &str| -> Option<u64> {
@@ -383,11 +389,10 @@ fn read_battery(det: &mut BatteryDetector) -> BatteryDevice {
     // `capacity` is missing on a few drivers: the energy gives it.
     let capacity = read_u64("capacity")
         .map(|c| c as f32 / 100.0)
-        .or_else(|| match (energy_wh, energy_full_wh) {
+        .or(match (energy_wh, energy_full_wh) {
             (Some(now), Some(full)) if full > 0.0 => Some((now / full) as f32),
             _ => None,
-        })
-        .unwrap_or(0.0)
+        })?
         .clamp(0.0, 1.0);
     // Power in µW, or current in µA times the voltage now.
     let instant = read_abs("power_now")
@@ -398,7 +403,7 @@ fn read_battery(det: &mut BatteryDetector) -> BatteryDevice {
         (_, now) => now,
     };
     let power_w = det.rate;
-    BatteryDevice {
+    Some(BatteryDevice {
         name: det.name.clone(),
         model: det.model.clone(),
         technology: det.technology.clone(),
@@ -412,7 +417,7 @@ fn read_battery(det: &mut BatteryDetector) -> BatteryDevice {
         voltage_v,
         time_remaining_secs: time_remaining(state, power_w, energy_wh, energy_full_wh),
         cycle_count,
-    }
+    })
 }
 
 #[cfg(test)]

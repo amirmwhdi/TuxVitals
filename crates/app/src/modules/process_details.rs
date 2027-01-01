@@ -7,7 +7,7 @@
 //! this one process only (`tuxvitals_core::process::details`).
 
 use super::processes::guard::{self, Act, Verdict};
-use super::processes::{confirm_end, row::ProcessRow};
+use super::processes::{confirm_end, row::ProcessRow, watch};
 use crate::{format, toast};
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -16,7 +16,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tuxvitals_core::process::net::{tcp_connections, Connection, TcpState};
 use tuxvitals_core::process::{
-    details, send_signal, set_priority, Details, ProcessSignal, ProcessSource,
+    details, send_signal, set_priority, Details, Parts, ProcessSignal, ProcessSource,
 };
 use tuxvitals_core::SysRoot;
 
@@ -126,7 +126,10 @@ pub fn show(parent: &gtk::Widget, process: &ProcessRow) {
         let mut first = true;
         while !closed.get() {
             // Nothing to show while TuxVitals only runs in the background.
-            if std::mem::take(&mut first) || window.dialog.is_mapped() {
+            let shown = std::mem::take(&mut first) || window.dialog.is_mapped();
+            // The list reads the graphics use only for a column that shows it.
+            watch(ID, if shown { Parts::GPU } else { Parts::NONE });
+            if shown {
                 window.live();
                 // Closed while the details were read: show nothing more.
                 if !window.refresh().await || closed.get() {
@@ -135,8 +138,12 @@ pub fn show(parent: &gtk::Widget, process: &ProcessRow) {
             }
             glib::timeout_future(Duration::from_secs(1)).await;
         }
+        watch(ID, Parts::NONE);
     });
 }
+
+/// This window's name among those that have processes read.
+const ID: &str = "details";
 
 /// Read a process's details and connections.
 fn read(

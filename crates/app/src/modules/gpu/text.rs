@@ -111,7 +111,7 @@ pub(super) fn nothing_to_read(load: Result<f32, Missing>) -> bool {
 
 /// What the load graph records: a card asleep or left alone does nothing.
 /// `None` leaves a gap.
-pub(super) fn graph_value(d: &GpuDevice, load: Option<f32>) -> Option<f32> {
+pub(in crate::modules) fn graph_value(d: &GpuDevice, load: Option<f32>) -> Option<f32> {
     match d.load {
         _ if d.asleep => Some(0.0),
         Err(Missing::Asleep | Missing::Resting) => Some(0.0),

@@ -14,7 +14,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::ObjectSubclassIsExt;
 use gtk::glib;
 use std::cell::Cell;
-use tuxvitals_core::gpu::{GpuDevice, GpuSample};
+use tuxvitals_core::gpu::{GpuDevice, GpuSample, Missing};
 use tuxvitals_core::system::SystemCollector;
 use tuxvitals_core::{CollectError, Collector, Snapshot, SysRoot};
 
@@ -184,6 +184,8 @@ impl OverviewPage {
         let value = match (g.usage(), g.freq_mhz) {
             _ if g.asleep => String::from("Asleep"),
             (Some(usage), _) => format::percent(usage),
+            // Left alone so that it can fall asleep.
+            _ if g.load == Err(Missing::Resting) => String::from("Idle"),
             // A stopped clock: the chip is at rest.
             (None, Some(0)) => String::from("Idle"),
             (None, Some(mhz)) => format!("{mhz} MHz"),
@@ -200,11 +202,12 @@ impl OverviewPage {
     }
 }
 
-/// The card at work: on a hybrid laptop the discrete one sleeps most of the
-/// time while the integrated one draws the screen.
+/// The card at work: on a hybrid laptop the discrete one sleeps, or is left
+/// alone to fall asleep, most of the time while the integrated one draws the
+/// screen.
 fn at_work(gpu: &GpuSample) -> Option<&GpuDevice> {
     gpu.gpus()
-        .find(|d| !d.asleep)
+        .find(|d| !d.asleep && d.load != Err(Missing::Resting))
         .or_else(|| gpu.gpus().next())
         .or(gpu.devices.first())
 }
@@ -264,11 +267,12 @@ impl ResourcePage for OverviewPage {
         self.cpu.record(s.cpu.as_ref().map(|c| c.usage));
         self.memory
             .record(s.memory.as_ref().map(|m| m.used_fraction()));
-        self.gpu
-            .record(s.gpu.as_ref().and_then(at_work).map(|g| match g.asleep {
-                true => 0.0,
-                false => g.usage().or_else(|| g.freq_fraction()).unwrap_or(0.0),
-            }));
+        self.gpu.record(
+            s.gpu
+                .as_ref()
+                .and_then(at_work)
+                .and_then(|g| super::gpu::graph_value(g, g.usage())),
+        );
         self.disk.record_pair(
             s.disk
                 .as_ref()
@@ -713,5 +717,87 @@ mod view {
         pub fn new() -> Self {
             glib::Object::new()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use tuxvitals_core::gpu::{GpuInfo, GpuKind, GpuVendor};
+
+    fn card(id: &str, kind: GpuKind, asleep: bool, load: Result<f32, Missing>) -> GpuDevice {
+        GpuDevice {
+            info: Arc::new(GpuInfo {
+                id: id.to_owned(),
+                name: id.to_owned(),
+                vendor: GpuVendor::Amd,
+                kind,
+                driver: None,
+                pci: true,
+                nodes: Vec::new(),
+                displays: Vec::new(),
+                sleeps_when_idle: true,
+                pci_ids: None,
+                board_ids: None,
+                board_vendor: None,
+                specs: None,
+            }),
+            asleep,
+            load,
+            vram_used: None,
+            vram_total: None,
+            freq_mhz: None,
+            max_freq_mhz: None,
+            mem_freq_mhz: None,
+            mem_max_freq_mhz: None,
+            gtt_used: None,
+            memory_busy: None,
+            engines: Vec::new(),
+            temp_c: None,
+            temps: Vec::new(),
+            power_w: None,
+            power_cap_w: None,
+            energy_j: None,
+            fans: Vec::new(),
+            voltage_mv: None,
+            throttle: None,
+            perf_state: None,
+            pcie: None,
+            pcie_rx_tx: None,
+            power_needs_root: false,
+            power_not_kept: false,
+            power_is_package: false,
+            crash_dump: false,
+        }
+    }
+
+    #[test]
+    fn the_card_shown_is_the_one_at_work() {
+        let shown = |asleep, load| {
+            let sample = GpuSample {
+                devices: vec![
+                    card("discrete", GpuKind::Discrete, asleep, load),
+                    card("integrated", GpuKind::Integrated, false, Ok(0.6)),
+                ],
+                processes: Vec::new(),
+            };
+            at_work(&sample).map(|g| g.info.id.clone()).unwrap()
+        };
+        assert_eq!(shown(false, Ok(0.1)), "discrete");
+        assert_eq!(shown(true, Err(Missing::Asleep)), "integrated");
+        // Awake, but left alone so that it can fall asleep.
+        assert_eq!(shown(false, Err(Missing::Resting)), "integrated");
+        // Alone, it is shown whatever it does.
+        let alone = GpuSample {
+            devices: vec![card(
+                "only",
+                GpuKind::Discrete,
+                false,
+                Err(Missing::Resting),
+            )],
+            processes: Vec::new(),
+        };
+        assert_eq!(at_work(&alone).unwrap().info.id, "only");
     }
 }

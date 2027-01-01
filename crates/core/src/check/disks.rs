@@ -74,8 +74,14 @@ pub(super) fn compare(r: &mut Report, snap: &Snapshot) {
     }
     // Only these mounts, one at a time: a dead network mount elsewhere would
     // hang `df`, and one that fails would cost all the others.
+    let mut names = crate::dump::PathNames::default();
     for fs in &d.filesystems {
         let mount = fs.mount_point.to_string_lossy().into_owned();
+        // As the report shows it: no user's, folder's or volume's name.
+        let shown = names.scrub(&mount);
+        if shown != mount {
+            r.private.push((mount.clone(), shown.clone()));
+        }
         let row = if fs.fs_type == "zfs" {
             Err(String::from(
                 "df shows each dataset by itself, not what the pool holds",
@@ -86,7 +92,7 @@ pub(super) fn compare(r: &mut Report, snap: &Snapshot) {
         };
         r.number(
             S,
-            format!("{mount} size"),
+            format!("{shown} size"),
             "B",
             Some(fs.space.total as f64),
             row.clone().map(|v| v.map(|v| v.0 as f64)),
@@ -95,7 +101,7 @@ pub(super) fn compare(r: &mut Report, snap: &Snapshot) {
         );
         r.number(
             S,
-            format!("{mount} used"),
+            format!("{shown} used"),
             "B",
             Some(fs.space.used as f64),
             row.clone().map(|v| v.map(|v| v.1 as f64)),
@@ -104,7 +110,7 @@ pub(super) fn compare(r: &mut Report, snap: &Snapshot) {
         );
         r.number(
             S,
-            format!("{mount} free"),
+            format!("{shown} free"),
             "B",
             Some(fs.space.available as f64),
             row.map(|v| v.map(|v| v.2 as f64)),

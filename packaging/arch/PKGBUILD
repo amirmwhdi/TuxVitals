@@ -6,7 +6,7 @@ pkgdesc='A modern system monitor for Linux'
 arch=('x86_64' 'aarch64')
 url='https://github.com/amirmwhdi/TuxVitals'
 license=('GPL-3.0-or-later AND MIT AND Unicode-3.0')
-depends=('gtk4' 'libadwaita' 'gcc-libs' 'glibc')
+depends=('gtk4' 'libadwaita' 'libgcc' 'glibc')
 makedepends=('cargo' 'meson' 'blueprint-compiler')
 # Its name up to 0.7.
 replaces=('corewatch')

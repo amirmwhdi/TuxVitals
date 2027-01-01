@@ -441,7 +441,11 @@ impl ResourcePage for BatteryPage {
     }
 
     fn has_data(&self, snapshot: &Snapshot) -> bool {
-        snapshot.battery.is_some()
+        // None that tells its charge, or none left in the laptop, is no data.
+        snapshot
+            .battery
+            .as_ref()
+            .is_some_and(|b| b.combined().is_some())
     }
 
     fn summary(&self, snapshot: &Snapshot) -> Option<String> {

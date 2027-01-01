@@ -256,6 +256,8 @@ management controller) are listed on the overview, without a page.
 - SATA drives show a temperature through UDisks when the kernel's
   `drivetemp` module is not loaded. Drive health comes from UDisks too, so
   it needs UDisks running. UDisks refreshes both about every ten minutes.
+  A hard disk nobody uses is not asked through `drivetemp`, as some would
+  never spin down then; the last value from UDisks shows instead.
 - ZFS shows one line per pool, adding up its mounted datasets; snapshots and
   datasets that are not mounted are not in it.
 - Inside Flatpak only the drives the sandbox sees are listed on the Disks
@@ -474,6 +476,8 @@ sudo tuxvitals --check-readings   # power, installed memory, SATA drive temperat
 Each value is marked `ok`, `~` (a value that moves, read a moment apart),
 `DIFF` (wrong), `MISS` (a tool reports it and TuxVitals does not) or `-`
 (no tool to compare with, and why). Install `lm-sensors` for the sensors.
+Names of networks, people and folders, and most of each hardware address, are
+compared but not printed.
 
 When a value is wrong or missing on your hardware, also attach a copy of the
 system files TuxVitals reads:
@@ -530,10 +534,9 @@ workflow, which checks everything and builds and installs every package on
 GitHub, for x86_64 and ARM: `.deb` and AppImage on Ubuntu 24.04, `.rpm` on
 Fedora, the Arch package and the Flatpak. When all of it passed, it publishes
 them as a GitHub release with a `SHA256SUMS` and an attestation of where they
-were built, and pushes a branch with the tag's commit in the Flathub manifest
-and its checksum in the PKGBUILD. Two steps are left for you, and the run's
-summary links to them: open and merge the pull request of that branch, and
-update the Flathub repository (`packaging/flathub/README.md`). The packages of
+were built, and pushes a branch with the tag's checksum in the PKGBUILD. One
+step is left for you, and the run's summary links to it: open and merge the
+pull request of that branch. The packages of
 any other CI run are kept with it for three days, to try them.
 
 ## License

@@ -30,6 +30,7 @@ mod usage;
 mod view;
 
 use slots::{Slots, PAGE_IDS};
+pub(super) use text::graph_value;
 pub use text::load_text;
 use text::mhz;
 use usage::{load_of, processes_on};

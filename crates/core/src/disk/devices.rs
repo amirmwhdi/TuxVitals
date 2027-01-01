@@ -11,13 +11,25 @@ use std::time::Duration;
 /// main test below; the prefix check just skips them without touching `/sys`.
 const VIRTUAL_PREFIXES: [&str; 5] = ["loop", "ram", "zram", "dm-", "md"];
 
+/// The size in sectors the kernel gives an optical drive with no disc in it
+/// (`lsblk` shows it as 1024M).
+const NO_DISC: u64 = 0x1f_ffff;
+
 /// `/sys/block/<name>/size` is always in 512-byte units.
 const SIZE_UNIT: u64 = 512;
 
 /// Size in bytes when `name` is a whole physical disk with media inside;
-/// `None` for partitions, virtual devices and empty card readers.
+/// `None` for partitions, virtual devices, empty card readers and optical
+/// drives, and floppy drives, whose size is made up too.
 pub(crate) fn physical_size(root: &SysRoot, name: &str) -> Option<u64> {
     if name.contains('/') || VIRTUAL_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        return None;
+    }
+    let numbered = |prefix: &str| {
+        name.strip_prefix(prefix)
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+    };
+    if numbered("fd") {
         return None;
     }
     // eMMC's boot and replay-protected areas are separate block devices of
@@ -45,7 +57,8 @@ pub(crate) fn physical_size(root: &SysRoot, name: &str) -> Option<u64> {
         .trim()
         .parse()
         .ok()?;
-    (sectors > 0).then(|| sectors.saturating_mul(SIZE_UNIT))
+    let empty = sectors == 0 || (sectors == NO_DISC && numbered("sr"));
+    (!empty).then(|| sectors.saturating_mul(SIZE_UNIT))
 }
 
 /// Facts about a disk that do not change while it is plugged in.

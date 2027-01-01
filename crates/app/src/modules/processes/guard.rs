@@ -63,6 +63,22 @@ const SESSION: &[&str] = &[
     "xorg",
     "x",
     "xwayland",
+    "start-hyprland",
+    "dwl",
+    // Window managers that are the whole session where nothing else runs it.
+    "i3",
+    "awesome",
+    "openbox",
+    "bspwm",
+    "herbstluftwm",
+    "qtile",
+    "dwm",
+    "xmonad",
+    "fluxbox",
+    "icewm",
+    "icewm-session",
+    "enlightenment",
+    "xinit",
     // Session managers and login screens.
     "gnome-session",
     "gnome-session-binary",
@@ -94,6 +110,18 @@ const SESSION: &[&str] = &[
     "dbus-broker-launch",
 ];
 
+/// How much of a program's name the kernel keeps, in bytes.
+const KERNEL_NAME: usize = 15;
+
+/// Whether `name` is one of [`SESSION`]. Inside Flatpak the list has only the
+/// kernel's names, and a longer one is cut: `gnome-session-b`.
+fn runs_the_session(name: &str) -> bool {
+    let name = name.to_lowercase();
+    SESSION
+        .iter()
+        .any(|s| *s == name || (name.len() == KERNEL_NAME && s.starts_with(&name)))
+}
+
 fn judge(act: Act, s: Subject, me: Me) -> Verdict {
     let own = match me.pid {
         Some(pid) => s.pid == pid,
@@ -111,8 +139,7 @@ fn judge(act: Act, s: Subject, me: Me) -> Verdict {
     if s.kernel_thread {
         return Verdict::Refuse("This is a part of the kernel: it cannot be ended or suspended");
     }
-    let name = s.name.to_lowercase();
-    if SESSION.contains(&name.as_str()) {
+    if runs_the_session(s.name) {
         return Verdict::Warn(match act {
             Act::End => {
                 "Your desktop session depends on this program. Ending it can close every \
@@ -205,7 +232,14 @@ mod tests {
 
     #[test]
     fn the_desktop_is_ended_only_after_a_warning() {
-        for name in ["gnome-shell", "Hyprland", "Xorg", "systemd"] {
+        for name in [
+            "gnome-shell",
+            "Hyprland",
+            "Xorg",
+            "systemd",
+            "i3",
+            "openbox",
+        ] {
             assert!(
                 matches!(judge(Act::End, subject(900, name), USER), Verdict::Warn(_)),
                 "{name}"
@@ -215,6 +249,23 @@ mod tests {
             judge(Act::End, subject(900, "firefox"), USER),
             Verdict::Fine
         );
+    }
+
+    #[test]
+    fn a_name_the_kernel_cut_short_is_known_too() {
+        let sandboxed = Me { pid: None, ..USER };
+        for name in SESSION.iter().filter(|n| n.len() > KERNEL_NAME) {
+            let cut = &name[..KERNEL_NAME];
+            for act in [Act::End, Act::Suspend] {
+                assert!(
+                    matches!(judge(act, subject(900, cut), sandboxed), Verdict::Warn(_)),
+                    "{cut}"
+                );
+            }
+        }
+        // A whole name that only begins like one of them.
+        assert!(!runs_the_session("gnome-sess"));
+        assert!(!runs_the_session("x-terminal-emul"));
     }
 
     #[test]

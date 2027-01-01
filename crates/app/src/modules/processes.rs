@@ -29,7 +29,7 @@ use std::time::{Duration, Instant};
 use tuxvitals_core::helper::{self, Availability};
 use tuxvitals_core::process::gpu::CardUsage;
 use tuxvitals_core::process::{
-    GpuAccess, Parts, ProcessCollector, ProcessInfo, ProcessSource, Watched,
+    current_uid, GpuAccess, Parts, ProcessCollector, ProcessInfo, ProcessSource, Watched,
 };
 use tuxvitals_core::{CollectError, Collector, Snapshot, SysRoot};
 
@@ -873,15 +873,7 @@ impl ResourcePage for ProcessesPage {
         // process to the GPU collector (NVML), not in the processes' files.
         let mut nvml: HashMap<u32, Vec<CardUsage>> = HashMap::new();
         let mut gpus = GpuNames {
-            unknown: match sample.gpu_access {
-                GpuAccess::None => {
-                    "Not known: inside Flatpak the processes' graphics use cannot be read"
-                }
-                _ => {
-                    "Not known: another user's process needs administrator rights \
-                     (Preferences > Administrator Access)"
-                }
-            },
+            access: sample.gpu_access,
             ..GpuNames::default()
         };
         if let Some(g) = &snapshot.gpu {
@@ -919,11 +911,24 @@ impl ResourcePage for ProcessesPage {
 }
 
 /// What the GPU columns need besides the process: the cards' short names
-/// by card id, and why a process's GPU use may be unknown.
+/// by card id, and whose GPU use can be read.
 #[derive(Default)]
 struct GpuNames {
     names: HashMap<String, String>,
-    unknown: &'static str,
+    access: GpuAccess,
+}
+
+/// Why the GPU use of the process of `uid` is not known.
+fn gpu_unknown(access: GpuAccess, uid: Option<u32>) -> &'static str {
+    match access {
+        GpuAccess::None => "Not known: inside Flatpak the processes' graphics use cannot be read",
+        GpuAccess::Own if uid != Some(current_uid()) => {
+            "Not known: another user's process needs administrator rights \
+             (Preferences > Administrator Access)"
+        }
+        // It can be read, and is from the next reading on.
+        _ => "Not read yet",
+    }
 }
 
 /// What a process does on the graphics cards, from its DRM files and NVML:
@@ -996,7 +1001,7 @@ fn gpu_of(
         memory,
         cards: names.join(", "),
         detail: if busy.is_none() {
-            gpus.unknown.to_owned()
+            gpu_unknown(gpus.access, info.uid).to_owned()
         } else {
             detail
         },

@@ -528,6 +528,36 @@ fn two_batteries_count_as_one_and_a_usb_c_charger_is_power() {
 }
 
 #[test]
+fn a_battery_that_is_taken_out_is_not_an_empty_one() {
+    use std::time::{Duration, Instant};
+    use tuxvitals_core::battery::BatteryCollector;
+
+    let t = Tree::new("battery-out");
+    for name in ["BAT0", "BAT1"] {
+        let d = format!("sys/class/power_supply/{name}");
+        t.write(&format!("{d}/type"), "Battery\n");
+        t.write(&format!("{d}/present"), "1\n");
+        t.write(&format!("{d}/capacity"), "80\n");
+    }
+    let mut collector = BatteryCollector::new(&t.root()).unwrap();
+    let start = Instant::now();
+    let mut charge = |secs: u64| {
+        let mut snap = Snapshot::new();
+        collector.collect_at(&mut snap, start + Duration::from_secs(secs));
+        let sample = snap.battery.unwrap();
+        let all = sample.batteries.len();
+        (all, sample.combined().map(|b| b.capacity))
+    };
+    assert_eq!(charge(0), (2, Some(0.8)));
+    // Long before the next search for batteries.
+    std::fs::remove_dir_all(t.0.join("sys/class/power_supply/BAT1")).unwrap();
+    assert_eq!(charge(12), (1, Some(0.8)));
+    // A bay that stays, empty.
+    t.write("sys/class/power_supply/BAT0/present", "0\n");
+    assert_eq!(charge(24), (0, None));
+}
+
+#[test]
 fn a_laptop_whose_battery_shows_up_late_finds_it() {
     use std::time::Instant;
     use tuxvitals_core::battery::BatteryCollector;
@@ -804,7 +834,9 @@ fn intel_arc_reports_through_xe_hwmon() {
         t.write(&format!("{h}/temp{i}_input"), &format!("{mc}\n"));
         t.write(&format!("{h}/temp{i}_crit"), "105000\n");
     }
+    // The sustained limit, and the one for short bursts.
     t.write(&format!("{h}/power1_max"), "190000000\n");
+    t.write(&format!("{h}/power1_cap"), "380000000\n");
     t.write(&format!("{h}/energy1_input"), "1000000\n");
     t.write(&format!("{h}/in1_input"), "920\n");
     for (i, rpm) in [(1, 1100), (2, 1150), (3, 0)] {

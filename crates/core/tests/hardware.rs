@@ -29,6 +29,12 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
         "10.9.8.7",
         "nasuser",
         "holiday-partition",
+        "b8:27:eb:65:43:21",
+        "b827eb654321",
+        "7c10:c903:00aa:bbcc",
+        "192.168.77.1",
+        "Zara",
+        "srikanth",
     ];
     let t = Tree::new("dump-canaries");
     t.write("proc/sys/kernel/hostname", "zarahost\n");
@@ -46,7 +52,8 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
          23 22 0:31 /@home /home rw - btrfs /dev/mapper/luks-6f9619ff-8b86-d011-b42d-00c04fc964ff rw\n\
          24 22 8:1 / /run/media/zaraidname/Family\\040Photos ro - ext4 /dev/sda1 ro\n\
          25 22 0:44 / /mnt/nas rw - cifs //10.9.8.7/acme rw,username=nasuser,addr=10.9.8.7\n\
-         26 22 0:45 / /tank rw - zfs tank/zaraidname rw\n",
+         26 22 0:45 / /tank rw - zfs tank/zaraidname rw\n\
+         27 22 8:17 / /mnt/srikanth rw - ext4 /dev/sdb1 rw\n",
     );
     t.write(
         "proc/swaps",
@@ -81,6 +88,26 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
     t.write(&format!("{usb}/type"), "1\n");
     t.write(&format!("{usb}/uevent"), "INTERFACE=enxa45e60123456\n");
     t.link("sys/class/net/enxa45e60123456", usb);
+    // A Wi-Fi adapter on USB, named the same way, with a serial number that
+    // is also a link speed.
+    let usb_wifi = "sys/devices/pci0000:00/usb1/1-2";
+    let adapter = format!("{usb_wifi}/net/wlxb827eb654321");
+    t.write(&format!("{usb_wifi}/serial"), "1000\n");
+    t.link("sys/bus/usb/devices/1-2", usb_wifi);
+    t.write(&format!("{adapter}/uevent"), "INTERFACE=wlxb827eb654321\n");
+    t.write(&format!("{adapter}/speed"), "1000\n");
+    t.link("sys/class/net/wlxb827eb654321", &adapter);
+    // A network card for InfiniBand, and a bond that asks the router.
+    let card = "sys/devices/pci0000:00/0000:02:00.0";
+    t.write(
+        &format!("{card}/infiniband/mlx5_0/node_guid"),
+        "7c10:c903:00aa:bbcc\n",
+    );
+    t.write(&format!("{card}/note"), "guid 7c10:c903:00aa:bbcc\n");
+    t.link("sys/bus/pci/devices/0000:02:00.0", card);
+    let bond = "sys/devices/virtual/net/bond0";
+    t.write(&format!("{bond}/bonding/arp_ip_target"), "192.168.77.1\n");
+    t.link("sys/class/net/bond0", bond);
     let wg = "sys/devices/virtual/net/wg-acme";
     t.write(&format!("{wg}/uevent"), "INTERFACE=wg-acme\nIFINDEX=9\n");
     t.write(&format!("{wg}/ifalias"), "acme office\n");
@@ -126,6 +153,21 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
         "sys/class/power_supply/hid-7c:10:c9:aa:bb:cc-battery",
         mouse,
     );
+    // A Bluetooth mouse named after its owner: in the device's own file, and
+    // again in its battery's.
+    let hid = "sys/devices/virtual/misc/uhid/0005:05AC:0269.0003";
+    t.write(
+        &format!("{hid}/uevent"),
+        "DRIVER=magicmouse\nHID_ID=0005:000005AC:00000269\nHID_NAME=Zara Quill's Mouse\n",
+    );
+    let battery = format!("{hid}/power_supply/hid-battery-0");
+    t.write(&format!("{battery}/model_name"), "Zara Quill's Mouse\n");
+    t.write(
+        &format!("{battery}/uevent"),
+        "POWER_SUPPLY_MODEL_NAME=Zara Quill's Mouse\nPOWER_SUPPLY_CAPACITY=70\n",
+    );
+    t.link(&format!("{battery}/device"), hid);
+    t.link("sys/class/power_supply/hid-battery-0", &battery);
     t.write("sys/class/dmi/id/board_serial", "BOARDSERIAL1\n");
     t.write("sys/class/dmi/id/board_asset_tag", "ASSETTAG9\n");
     t.write("sys/class/dmi/id/board_name", "Test Board\n");
@@ -166,6 +208,12 @@ fn a_hardware_dump_holds_nothing_that_identifies_the_machine() {
     net.collect(&root, &mut snap).unwrap();
     // The USB adapter and the tunnel, under names made for the dump.
     assert_eq!(snap.network.unwrap().interfaces.len(), 2);
+    // A short serial number took no other value with it.
+    let speed = seen
+        .iter()
+        .find(|p| p.contains("wlx") && p.ends_with("/speed"))
+        .unwrap();
+    assert_eq!(std::fs::read_to_string(speed).unwrap(), "1000\n");
 }
 
 /// Every file, name and link under `dir` that holds one of `words`.
@@ -327,6 +375,39 @@ mod filesystems {
         assert_eq!(disks.len(), 1);
         assert_eq!(disks[0].name, "nvme0n1");
     }
+
+    #[test]
+    fn an_empty_dvd_drive_and_a_floppy_drive_are_no_disks() {
+        let t = drives("empty-drives", "");
+        for (name, size) in [
+            ("sda", "2097151"),
+            ("sr0", "2097151"),
+            ("sr1", "8946816"),
+            ("fd0", "8"),
+        ] {
+            t.write(&format!("sys/block/{name}/device/model"), "Drive\n");
+            t.write(&format!("sys/block/{name}/size"), &format!("{size}\n"));
+        }
+        let line = |n: u32, name: &str| format!("{n} 0 {name} 1 0 2 0 1 0 2 0 0 0 0\n");
+        t.write(
+            "proc/diskstats",
+            &[
+                line(8, "sda"),
+                line(11, "sr0"),
+                line(11, "sr1"),
+                line(2, "fd0"),
+            ]
+            .concat(),
+        );
+        let root = t.root();
+        let mut c = DiskCollector::new(&root).unwrap();
+        let mut snap = Snapshot::new();
+        c.collect(&root, &mut snap).unwrap();
+        let disks = snap.disk.unwrap().disks;
+        let names: Vec<_> = disks.iter().map(|d| d.name.as_str()).collect();
+        // The one with a disc in it stays.
+        assert_eq!(names, ["sda", "sr1"]);
+    }
 }
 
 mod sensors {
@@ -381,6 +462,36 @@ mod sensors {
         assert!(cards[0].temperatures.is_empty() && cards[0].fans.is_empty());
         let kinds: Vec<_> = cards[0].measures.iter().map(|m| m.kind).collect();
         assert_eq!(kinds, [MeasureKind::Current]);
+    }
+
+    #[test]
+    fn looking_for_sensors_wakes_no_graphics_card() {
+        let t = Tree::new("sensors-gpu-asleep");
+        let card = "sys/devices/pci0000:00/0000:03:00.0";
+        chip(&t, 0, card, "xe", &[("temp2_input", "50000")]);
+        t.write(&format!("{card}/power/control"), "auto\n");
+        // Reading a named pipe nobody writes to hangs: a card's files that
+        // are read at all stop the search.
+        for file in ["temp2_crit", "temp2_label", "pwm1", "pwm1_enable"] {
+            let path = t.0.join(format!("sys/class/hwmon/hwmon0/{file}"));
+            let made = std::process::Command::new("mkfifo").arg(path).status();
+            assert!(made.unwrap().success());
+        }
+        chip(
+            &t,
+            1,
+            "sys/devices/platform/cpu",
+            "k10temp",
+            &[("temp1_input", "40000")],
+        );
+        let root = t.root();
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let s = read(&mut SensorCollector::new(&root).unwrap(), &root);
+            let _ = done.send(s.chips.len());
+        });
+        let chips = finished.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(chips, Ok(1), "a sleeping card's file was read");
     }
 
     #[test]
