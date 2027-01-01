@@ -526,8 +526,8 @@ takes only what passed CI. Once it is merged, tag the merge and push the tag:
 
 ```sh
 git switch main && git pull
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.8.1
+git push origin v0.8.1
 ```
 
 The Release workflow (`.github/workflows/release.yml`) then runs the CI

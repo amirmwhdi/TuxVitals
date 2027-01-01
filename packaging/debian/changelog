@@ -1,3 +1,21 @@
+tuxvitals (0.8.1-1) unstable; urgency=medium
+
+  * Hardly any work while the window is minimized or on another workspace, and less processor time in the process list and for the sensors
+  * Hardware copies for bug reports leave out more: addresses in the names of USB Wi-Fi adapters, names of Bluetooth devices, and folders
+  * tuxvitals --check-readings no longer prints hardware addresses, the Wi-Fi network, your user name or your folders
+  * The Flatpak warns before it ends or suspends any part of the desktop session, and i3, openbox and other window managers are guarded too
+  * Sleeping graphics cards (Intel Arc, and AMD on Linux 6.12 and older) are no longer woken by the search for sensors
+  * A drive that does not answer no longer holds up the temperatures of the others, and an unused hard disk can spin down
+  * One alert, not one a minute, for a graphics card that stays slowed down
+  * WD and SanDisk SSDs no longer show what they have written as their life left
+  * A battery that was taken out no longer counts as an empty one
+  * The right power limit and PCIe link of Intel Arc cards
+  * An empty DVD drive is no longer shown as a disk
+  * Start at Login keeps working when it is turned on right after an upgrade
+  * The Arch package needs libgcc only, not all of gcc-libs
+
+ -- Amirmahdi <amirmwhdi@users.noreply.github.com>  Sat, 02 Jan 2027 12:00:00 +0000
+
 tuxvitals (0.8.0-1) unstable; urgency=medium
 
   * A new name and logo: Corewatch is now TuxVitals. The packages replace the old ones and your settings move along; turn administrator access on again in Preferences
