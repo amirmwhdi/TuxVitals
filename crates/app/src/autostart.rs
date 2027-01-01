@@ -58,16 +58,41 @@ fn write(path: &Path, on: bool, program: &str) -> io::Result<()> {
     std::fs::write(path, entry(program))
 }
 
-/// The program to start: the AppImage file itself (what runs is a copy
-/// mounted for this run only), or this program.
+/// The program to start.
 fn program() -> String {
-    std::env::var_os("APPIMAGE")
-        .map(PathBuf::from)
-        .or_else(|| std::env::current_exe().ok())
-        .map_or_else(
-            || String::from("tuxvitals"),
-            |p| p.to_string_lossy().into_owned(),
-        )
+    let variable = |name: &str| std::env::var_os(name).map(PathBuf::from);
+    program_of(
+        variable("APPIMAGE"),
+        variable("APPDIR").and_then(|dir| dir.canonicalize().ok()),
+        std::env::current_exe().ok(),
+        &|path| path.exists(),
+    )
+}
+
+/// The AppImage file itself when `exe` runs from its folder `appdir` (a copy
+/// mounted for this run only), or `exe`. The two variables alone say nothing:
+/// a terminal that is an AppImage hands its own to all it starts.
+fn program_of(
+    appimage: Option<PathBuf>,
+    appdir: Option<PathBuf>,
+    exe: Option<PathBuf>,
+    exists: &dyn Fn(&Path) -> bool,
+) -> String {
+    let Some(exe) = exe else {
+        return String::from("tuxvitals");
+    };
+    let inside = appdir.is_some_and(|dir| exe.starts_with(dir));
+    if let Some(image) = appimage.filter(|_| inside) {
+        return image.to_string_lossy().into_owned();
+    }
+    let path = exe.to_string_lossy();
+    // The kernel says so when a package replaced the program since it
+    // started: the new one is in the same place.
+    match path.strip_suffix(" (deleted)").filter(|_| !exists(&exe)) {
+        Some(replaced) if exists(Path::new(replaced)) => replaced.to_owned(),
+        Some(_) => String::from("tuxvitals"),
+        None => path.into_owned(),
+    }
 }
 
 fn entry(program: &str) -> String {
@@ -125,6 +150,40 @@ mod tests {
         assert!(!path.exists());
         write(&path, false, "").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_program_that_starts_is_this_one() {
+        let path = |p: &str| Some(PathBuf::from(p));
+        let installed = |p: &Path| p == Path::new("/usr/bin/tuxvitals");
+        let exe = path("/usr/bin/tuxvitals");
+        assert_eq!(
+            program_of(None, None, exe.clone(), &installed),
+            "/usr/bin/tuxvitals"
+        );
+        // Started from a terminal that is an AppImage.
+        let (image, dir) = (path("/home/me/term.AppImage"), path("/tmp/.mount_term"));
+        assert_eq!(
+            program_of(image, dir, exe, &installed),
+            "/usr/bin/tuxvitals"
+        );
+        // This one is.
+        assert_eq!(
+            program_of(
+                path("/home/me/TuxVitals.AppImage"),
+                path("/tmp/.mount_tux"),
+                path("/tmp/.mount_tux/usr/bin/tuxvitals"),
+                &|_| true
+            ),
+            "/home/me/TuxVitals.AppImage"
+        );
+        // Upgraded while it runs; and removed.
+        let replaced = path("/usr/bin/tuxvitals (deleted)");
+        assert_eq!(
+            program_of(None, None, replaced.clone(), &installed),
+            "/usr/bin/tuxvitals"
+        );
+        assert_eq!(program_of(None, None, replaced, &|_| false), "tuxvitals");
     }
 
     #[test]
