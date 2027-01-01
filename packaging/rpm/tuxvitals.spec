@@ -94,6 +94,7 @@ export CARGO_NET_OFFLINE=true
 - An empty DVD drive is no longer shown as a disk
 - Start at Login keeps working when it is turned on right after an upgrade
 - The Arch package needs libgcc only, not all of gcc-libs
+- The Arch package comes as .pkg.tar.zst only, without a copy named .pacman
 
 * Wed Dec 23 2026 Amirmahdi <amirmwhdi@users.noreply.github.com> - 0.8.0-1
 - A new name and logo: Corewatch is now TuxVitals. The packages replace the old ones and your settings move along; turn administrator access on again in Preferences

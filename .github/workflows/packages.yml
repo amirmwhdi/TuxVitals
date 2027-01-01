@@ -217,23 +217,18 @@ jobs:
           su builder -c "cd $pkg && makepkg --noconfirm --skipchecksums"
           mkdir -p out
           cp "$pkg"/tuxvitals-[0-9]*.pkg.tar.zst "out/tuxvitals-$V-x86_64.pkg.tar.zst"
-          # The same package under the .pacman name some people look for
-          # (pacman reads a package by its contents, not its name).
-          cp "out/tuxvitals-$V-x86_64.pkg.tar.zst" "out/tuxvitals-$V-x86_64.pacman"
-      - name: The package installs, under either name
+      - name: The package installs
         run: |
-          for f in "out/tuxvitals-$V-x86_64.pacman" "out/tuxvitals-$V-x86_64.pkg.tar.zst"; do
-            pacman -U --noconfirm "$f"
-            test -x /usr/bin/tuxvitals
-            test -f /usr/lib/systemd/system/tuxvitals-daemon.service
-            test -f /usr/lib/sysusers.d/tuxvitals.conf
-            # pacman's systemd hook made the service's user.
-            getent passwd tuxvitals >/dev/null
-            [[ $(pacman -Q tuxvitals) == "tuxvitals $V-"* ]]
-            test "$(tuxvitals --version)" = "tuxvitals $V"
-            pacman -R --noconfirm tuxvitals
-            if test -e /usr/bin/tuxvitals; then echo "::error::it does not go away"; exit 1; fi
-          done
+          pacman -U --noconfirm "out/tuxvitals-$V-x86_64.pkg.tar.zst"
+          test -x /usr/bin/tuxvitals
+          test -f /usr/lib/systemd/system/tuxvitals-daemon.service
+          test -f /usr/lib/sysusers.d/tuxvitals.conf
+          # pacman's systemd hook made the service's user.
+          getent passwd tuxvitals >/dev/null
+          [[ $(pacman -Q tuxvitals) == "tuxvitals $V-"* ]]
+          test "$(tuxvitals --version)" = "tuxvitals $V"
+          pacman -R --noconfirm tuxvitals
+          if test -e /usr/bin/tuxvitals; then echo "::error::it does not go away"; exit 1; fi
       - name: It takes the place of the old name
         env:
           OLD: https://github.com/${{ github.repository }}/releases/download/v0.7.0/corewatch-0.7.0-linux-x86_64.pkg.tar.zst
@@ -390,12 +385,12 @@ jobs:
               *) echo "::error::$f is not named tuxvitals-$V-<x86_64|aarch64>.<format>"; exit 1 ;;
             esac
             case "$f" in
-              *.deb | *.rpm | *.pkg.tar.zst | *.pacman | *.AppImage | *.flatpak) ;;
+              *.deb | *.rpm | *.pkg.tar.zst | *.AppImage | *.flatpak) ;;
               *) echo "::error::Unexpected release file: $f"; exit 1 ;;
             esac
           done
           # Every package for both architectures, or a job above lost one.
-          for f in x86_64.{deb,rpm,pkg.tar.zst,pacman,AppImage,flatpak} aarch64.{deb,rpm,AppImage,flatpak}; do
+          for f in x86_64.{deb,rpm,pkg.tar.zst,AppImage,flatpak} aarch64.{deb,rpm,AppImage,flatpak}; do
             test -s "tuxvitals-$V-$f" || { echo "::error::tuxvitals-$V-$f is missing"; exit 1; }
           done
           # They are 1 to 5 MB. Much more is debug information left in.

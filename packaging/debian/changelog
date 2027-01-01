@@ -13,6 +13,7 @@ tuxvitals (0.8.1-1) unstable; urgency=medium
   * An empty DVD drive is no longer shown as a disk
   * Start at Login keeps working when it is turned on right after an upgrade
   * The Arch package needs libgcc only, not all of gcc-libs
+  * The Arch package comes as .pkg.tar.zst only, without a copy named .pacman
 
  -- Amirmahdi <amirmwhdi@users.noreply.github.com>  Sat, 02 Jan 2027 12:00:00 +0000
 

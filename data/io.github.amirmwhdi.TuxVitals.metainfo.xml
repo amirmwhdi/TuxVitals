@@ -124,6 +124,7 @@
           <li>An empty DVD drive is no longer shown as a disk</li>
           <li>Start at Login keeps working when it is turned on right after an upgrade</li>
           <li>The Arch package needs libgcc only, not all of gcc-libs</li>
+          <li>The Arch package comes as .pkg.tar.zst only, without a copy named .pacman</li>
         </ul>
       </description>
     </release>
