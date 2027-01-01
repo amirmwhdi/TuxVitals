@@ -105,10 +105,13 @@ pub fn find_files(
         // average reads steadier.
         files.power = h("power1_average").or_else(|| h("power1_input"));
         // The limit: amdgpu's cap, else the sustained limit (Intel's PL1,
-        // nouveau). xe's first channel is the card, the second the package.
-        files.power_cap = h("power1_cap")
-            .or_else(|| h("power1_max"))
-            .or_else(|| h("power2_max"));
+        // nouveau). xe's first channel is the card, the second the package,
+        // and its cap is the limit for short bursts (PL2).
+        let limits = match driver {
+            Some("xe") => ["power1_max", "power2_max", "power1_cap"],
+            _ => ["power1_cap", "power1_max", "power2_max"],
+        };
+        files.power_cap = limits.iter().find_map(|f| h(f));
         files.power_cap_min = h("power1_cap_min");
         files.power_cap_max = h("power1_cap_max");
         files.energy = h("energy1_input").or_else(|| h("energy2_input"));
@@ -289,7 +292,8 @@ fn read_zone(zone: &Path) -> Option<Temp> {
 /// Intel cards carry a PCIe switch of their own, and the card's own link
 /// is the switch's inside link; the real one is above, at the top of the
 /// card maker's bridges. Climbs from the card while the device above is a
-/// PCI device of the same maker.
+/// PCI device of the same maker, but not into the computer's own port, which
+/// on an Intel board is Intel's as well.
 fn link_device(pci: &Path, vendor: GpuVendor) -> PathBuf {
     let vendor_of = |dir: &Path| fs::read_to_string(dir.join("vendor")).ok();
     let own = vendor_of(pci);
@@ -299,7 +303,12 @@ fn link_device(pci: &Path, vendor: GpuVendor) -> PathBuf {
     }
     while let Some(parent) = link.parent() {
         let is_pci = parent.join("current_link_speed").is_file();
-        if !is_pci || vendor_of(parent) != own {
+        // The port's parent is the host bridge (`pci0000:00`), no device.
+        let port = parent
+            .parent()
+            .and_then(Path::file_name)
+            .is_some_and(|name| name.to_string_lossy().starts_with("pci"));
+        if !is_pci || port || vendor_of(parent) != own {
             break;
         }
         link = parent.to_owned();
@@ -640,6 +649,27 @@ pub fn read_num<T: std::str::FromStr>(path: &Option<PathBuf>) -> Option<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_link_is_the_cards_and_not_its_slots() {
+        let base = std::env::temp_dir().join(format!("tuxvitals-link-{}", std::process::id()));
+        // A card behind the switch it carries, in an Intel computer's slot.
+        let slot = base.join("sys/devices/pci0000:00/0000:00:01.0");
+        let top = slot.join("0000:01:00.0");
+        let card = top.join("0000:02:01.0/0000:03:00.0");
+        fs::create_dir_all(&card).unwrap();
+        for device in card.ancestors().take(4) {
+            fs::write(device.join("vendor"), "0x8086\n").unwrap();
+            fs::write(device.join("current_link_speed"), "16.0 GT/s PCIe\n").unwrap();
+        }
+        assert_eq!(link_device(&card, GpuVendor::Intel), top);
+        // AMD's in the same slot, which is another maker's anyway.
+        for device in card.ancestors().take(3) {
+            fs::write(device.join("vendor"), "0x1002\n").unwrap();
+        }
+        assert_eq!(link_device(&card, GpuVendor::Amd), top);
+        fs::remove_dir_all(&base).unwrap();
+    }
 
     #[test]
     fn amd_throttle_reasons_from_gpu_metrics() {
