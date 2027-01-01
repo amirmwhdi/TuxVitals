@@ -506,6 +506,8 @@ fn read_every(kind: ChipKind, driver: &str) -> Duration {
         // Not a USB-C port, which is a battery chip here too.
         ChipKind::Battery if driver.starts_with("BAT") => slow::BATTERY,
         ChipKind::Ambient => slow::AMBIENT,
+        ChipKind::Network => slow::FIRMWARE,
+        _ if driver == "acpitz" => slow::FIRMWARE,
         _ => Duration::ZERO,
     }
 }
@@ -690,10 +692,16 @@ fn scan_zones(root: &SysRoot) -> Vec<ChipPlan> {
                 return None;
             }
             let driver = read_trimmed(&dir.join("type"))?;
+            let kind = chip_kind(&driver);
             Some(ChipPlan {
                 path: dir.clone(),
-                kind: chip_kind(&driver),
-                every: Duration::ZERO,
+                kind,
+                // The processor's on ARM boards: a register.
+                every: if kind == ChipKind::Cpu {
+                    Duration::ZERO
+                } else {
+                    slow::FIRMWARE
+                },
                 driver,
                 model: None,
                 temps: vec![Input {
