@@ -14,9 +14,9 @@
 # today by default.
 #
 # After a bump: review `git diff`, commit as "release: <version>", merge it
-# through a pull request, tag v<version> and push the tag. The Release workflow on GitHub builds and
-# publishes the packages, then pushes a branch with the commit of the Flathub
-# manifest and the checksum of the PKGBUILD, to merge as a pull request.
+# through a pull request, tag v<version> and push the tag. The Release workflow
+# on GitHub builds and publishes the packages, then pushes a branch with the
+# checksum of the PKGBUILD, to merge as a pull request.
 #
 # Versions are plain X.Y.Z: a "-beta.1" would need another spelling in each
 # of Debian's, Fedora's and Arch's versions.
@@ -31,7 +31,6 @@ metainfo=data/io.github.amirmwhdi.TuxVitals.metainfo.xml
 pkgbuild=packaging/arch/PKGBUILD
 deb_changelog=packaging/debian/changelog
 spec=packaging/rpm/tuxvitals.spec
-flathub=packaging/flathub/io.github.amirmwhdi.TuxVitals.json
 readme=README.md
 
 maintainer='Amirmahdi <amirmwhdi@users.noreply.github.com>'
@@ -62,15 +61,8 @@ found() {
     printf '%s: %s\n' "$spec" "$(sed -n 's/^Version: *//p' "$spec")"
     printf '%s (changelog): %s\n' "$spec" \
         "$(sed -n 's/^\* .* - \(.*\)-[0-9]*$/\1/p' "$spec" | head -n 1)"
-    printf '%s: %s\n' "$flathub" "$(flathub_tag)"
     sed -n 's/.*tuxvitals[-_]\([0-9][0-9.]*[0-9]\)[-_].*/\1/p' "$readme" |
         sort -u | sed "s|^|$readme (install commands): |"
-}
-
-# The tag of TuxVitals's own source in the Flathub manifest: the "tag" line
-# right after its url (the manifest also builds blueprint-compiler from a tag).
-flathub_tag() {
-    awk '/"url": "https:\/\/github.com\/amirmwhdi\/TuxVitals.git"/ { getline; gsub(/.*"v|",$/, ""); print; exit }' "$flathub"
 }
 
 check() {
@@ -162,13 +154,6 @@ bump() {
         /^%changelog$/ { while ((getline line < file) > 0) print line }
     ' "$spec" >"$tmp/f" && cat "$tmp/f" >"$spec"
     sed -i -e "s/^\(Version: *\).*/\1$new/" -e "s/^\(Release: *\)[0-9]*/\11/" "$spec"
-
-    # The commit is known only after tagging.
-    awk -v v="$new" '
-        /"url": "https:\/\/github.com\/amirmwhdi\/TuxVitals.git"/ { own = 1 }
-        own && /"tag": / { sub(/"v[^"]*"/, "\"v" v "\"") }
-        own && /"commit": / { sub(/: "[^"]*"/, ": \"FILL-IN-AFTER-TAGGING\""); own = 0 }
-        1' "$flathub" >"$tmp/f" && cat "$tmp/f" >"$flathub"
 
     major_minor=$(echo "$new" | cut -d. -f1-2)
     sed -i -e "s/\(tuxvitals[-_]\)$old\([-_]\)/\1$new\2/g" \
