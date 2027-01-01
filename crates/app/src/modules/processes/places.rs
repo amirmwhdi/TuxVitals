@@ -7,11 +7,19 @@
 //! two: its items are the first place, the second place, and so on, which
 //! stay, and a move only changes which row of the tree a place shows. The
 //! list view hears of places that are added or taken away at the end.
+//!
+//! GTK keeps two hundred rows of widgets ready, of which a few dozen are on
+//! screen: only the places near those ([`Places::look_at`]) follow the order.
+//! The others are filled as they come into view. So a place is for showing
+//! only: who is in it is asked of the sorted list.
 
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
 use std::cell::{Cell, OnceCell, RefCell};
+
+/// Places kept filled at both ends, which Home, End and a new order jump to.
+const EDGE: u32 = 30;
 
 mod imp {
     use super::*;
@@ -38,6 +46,8 @@ mod imp {
         pub source: OnceCell<gio::ListModel>,
         pub places: RefCell<Vec<super::Place>>,
         pub filling: Cell<bool>,
+        /// The first and the last place to keep filled; `None`: all.
+        pub near: Cell<Option<(u32, u32)>>,
     }
 
     #[glib::object_subclass]
@@ -65,6 +75,27 @@ mod imp {
     }
 
     impl Places {
+        /// Whether the place `at`, of `count`, is kept filled.
+        fn is_near(&self, at: u32, count: u32) -> bool {
+            self.near.get().is_none_or(|(first, last)| {
+                (first..=last).contains(&at) || at < EDGE || at + EDGE >= count
+            })
+        }
+
+        /// Fill the places to keep filled that hold another row.
+        pub fn fill_near(&self) {
+            let (Some(source), Some((first, last))) = (self.source.get(), self.near.get()) else {
+                return;
+            };
+            let filling = self.filling.replace(true);
+            for at in first..=last {
+                let place = self.places.borrow().get(at as usize).cloned();
+                let Some(place) = place else { break };
+                place.set_row(source.item(at).and_downcast());
+            }
+            self.filling.set(filling);
+        }
+
         /// The source replaced `removed` rows at `position` by `added` ones.
         pub fn fill(&self, position: u32, removed: u32, added: u32) {
             let Some(source) = self.source.get() else {
@@ -79,7 +110,7 @@ mod imp {
             } else {
                 now
             };
-            for at in position..end.min(before) {
+            for at in (position..end.min(before)).filter(|at| self.is_near(*at, now)) {
                 // Not borrowed while the place tells the table's cells.
                 let place = self.places.borrow().get(at as usize).cloned();
                 if let Some(place) = place {
@@ -142,6 +173,20 @@ impl Places {
         this
     }
 
+    /// The places from `first` to `last` are on screen, or soon will be: keep
+    /// them filled. `None`: keep all.
+    pub fn look_at(&self, near: Option<(u32, u32)>) {
+        let imp = self.imp();
+        if imp.near.replace(near) == near {
+            return;
+        }
+        if near.is_none() {
+            imp.fill(0, self.n_items(), self.n_items());
+        } else {
+            imp.fill_near();
+        }
+    }
+
     /// Whether the places are being filled right now: what the list view
     /// does then is not something the user did.
     pub fn filling(&self) -> bool {
@@ -201,4 +246,28 @@ pub(crate) fn check() {
     assert_eq!(*changes.borrow(), [(3, 0, 1), (3, 1, 0), (2, 1, 0)]);
     assert_eq!(places.item(0), first);
     assert!(!places.filling());
+
+    // Far from what is on screen nothing follows, until it comes there.
+    let names = gio::ListStore::new::<StringObject>();
+    let numbers = |range: std::ops::Range<u32>| -> Vec<StringObject> {
+        range.map(|i| StringObject::new(&i.to_string())).collect()
+    };
+    names.extend_from_slice(&numbers(0..200));
+    let tree = gtk::TreeListModel::new(names.clone(), false, false, |_| None);
+    let places = Places::new(&tree);
+    let at = |i: u32| -> String {
+        let row = places.item(i).and_downcast::<Place>().and_then(|p| p.row());
+        let name = row.and_then(|r| r.item()).and_downcast::<StringObject>();
+        name.map(|s| s.string().into()).unwrap_or_default()
+    };
+    places.look_at(Some((60, 80)));
+    names.splice(0, 200, &numbers(1000..1200));
+    for (place, name) in [(0, "1000"), (60, "1060"), (80, "1080"), (199, "1199")] {
+        assert_eq!(at(place), name);
+    }
+    assert_eq!(at(120), "120");
+    places.look_at(Some((110, 130)));
+    assert_eq!(at(120), "1120");
+    places.look_at(None);
+    assert_eq!(at(150), "1150");
 }

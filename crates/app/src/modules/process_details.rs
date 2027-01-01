@@ -126,7 +126,12 @@ pub fn show(parent: &gtk::Widget, process: &ProcessRow) {
         let mut first = true;
         while !closed.get() {
             // Nothing to show while TuxVitals only runs in the background.
-            let shown = std::mem::take(&mut first) || window.dialog.is_mapped();
+            let unseen = window
+                .dialog
+                .root()
+                .and_downcast::<gtk::Window>()
+                .is_some_and(|w| w.is_suspended());
+            let shown = std::mem::take(&mut first) || (window.dialog.is_mapped() && !unseen);
             // The list reads the graphics use only for a column that shows it.
             watch(ID, if shown { Parts::GPU } else { Parts::NONE });
             if shown {

@@ -43,7 +43,7 @@ mod view;
 
 pub(crate) use end::confirm_end;
 use filter::Filters;
-use places::{Place, Places};
+use places::Places;
 use row::ProcessRow;
 
 /// What the pages on screen show of the processes (this one, or a graphics
@@ -54,14 +54,29 @@ static WATCHED: Watched = Watched::new(Parts::NONE);
 thread_local! {
     /// What each such page on screen shows, by the page's id.
     static WATCHERS: RefCell<HashMap<&'static str, Parts>> = RefCell::default();
+    /// The window cannot be seen: minimized, or on another workspace.
+    static UNSEEN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// `page` shows `parts` of the processes from now on; [`Parts::NONE`] when it
 /// goes off the screen.
 pub(crate) fn watch(page: &'static str, parts: Parts) {
-    let all = WATCHERS.with_borrow_mut(|watchers| {
-        watchers.insert(page, parts);
-        watchers.values().fold(Parts::NONE, |all, p| all | *p)
+    WATCHERS.with_borrow_mut(|watchers| watchers.insert(page, parts));
+    read_watched();
+}
+
+/// Nobody can see the window, or someone can again.
+pub(crate) fn set_unseen(unseen: bool) {
+    if UNSEEN.replace(unseen) != unseen {
+        read_watched();
+    }
+}
+
+/// Have the collector read what the pages show, if they can be seen.
+fn read_watched() {
+    let all = WATCHERS.with_borrow(|watchers| {
+        let shown = watchers.values().filter(|_| !UNSEEN.get());
+        shown.fold(Parts::NONE, |all, p| all | *p)
     });
     let before = WATCHED.get();
     WATCHED.set(all);
@@ -185,11 +200,6 @@ fn process_of(tree_row: Option<glib::Object>) -> Option<ProcessRow> {
         .and_downcast::<gtk::TreeListRow>()?
         .item()
         .and_downcast()
-}
-
-/// The process (or app) in a place of the table.
-fn process_in(place: Option<glib::Object>) -> Option<ProcessRow> {
-    process_of(place.and_downcast::<Place>()?.row().and_upcast())
 }
 
 impl Table {
@@ -354,7 +364,7 @@ impl Table {
             self,
             move |selection| {
                 if !table.refreshing.get() && !table.places.filling() {
-                    table.chosen.replace(process_in(selection.selected_item()));
+                    table.chosen.replace(table.process_at(selection.selected()));
                 }
             }
         ));
@@ -367,26 +377,29 @@ impl Table {
                 }
             }
         ));
-        let enable = |button: &gtk::Button, when: fn(&ProcessRow) -> bool| {
-            self.selection
-                .bind_property("selected-item", button, "sensitive")
-                .transform_to(move |_, item: Option<glib::Object>| {
-                    Some(process_in(item).is_some_and(|p| when(&p)))
-                })
-                .sync_create()
-                .build();
-        };
-        enable(&ui.details_button, |p| !p.is_group());
-        enable(&ui.end_button, ProcessRow::can_end);
+        let enable = glib::clone!(
+            #[weak(rename_to = table)]
+            self,
+            move || {
+                let process = table.process_at(table.selection.selected());
+                let can = |when: fn(&ProcessRow) -> bool| process.as_ref().is_some_and(when);
+                let ui = table.view.imp();
+                ui.details_button.set_sensitive(can(|p| !p.is_group()));
+                ui.end_button.set_sensitive(can(ProcessRow::can_end));
+            }
+        );
+        enable();
+        self.selection
+            .connect_selected_item_notify(move |_| enable());
 
         // Enter or a double click: a group opens or closes, a process shows
         // its details.
         self.columns.connect_activate(glib::clone!(
-            #[weak(rename_to = selection)]
-            self.selection,
+            #[weak(rename_to = sorted)]
+            self.sorted,
             move |columns, position| {
-                let place = selection.item(position).and_downcast::<Place>();
-                let Some(tree_row) = place.and_then(|p| p.row()) else {
+                let Some(tree_row) = sorted.item(position).and_downcast::<gtk::TreeListRow>()
+                else {
                     return;
                 };
                 match tree_row.item().and_downcast::<ProcessRow>() {
@@ -449,6 +462,19 @@ impl Table {
             }
         ));
         self.view.connect_unmap(|_| watch(ID, Parts::NONE));
+        // Scrolled, or the window or the number of rows changed.
+        if let Some(view) = self.columns.vadjustment() {
+            view.connect_value_changed(glib::clone!(
+                #[weak(rename_to = table)]
+                self,
+                move |_| table.look()
+            ));
+            view.connect_changed(glib::clone!(
+                #[weak(rename_to = table)]
+                self,
+                move |_| table.look()
+            ));
+        }
         // Another column shown, another order or filter: other readings.
         for column in self.columns.columns().iter::<gtk::ColumnViewColumn>() {
             let Ok(column) = column else { continue };
@@ -542,6 +568,29 @@ impl Table {
                 table.load_icons();
             }
         });
+    }
+
+    /// The process (or app) in a place of the table. Asked of the sorted list:
+    /// the places themselves are behind where nobody looks.
+    fn process_at(&self, place: u32) -> Option<ProcessRow> {
+        process_of(self.sorted.item(place))
+    }
+
+    /// Have the places on screen, and a screen's worth around them, follow
+    /// the order of the processes.
+    fn look(&self) {
+        let near = self.columns.vadjustment().and_then(|view| {
+            let count = self.sorted.n_items();
+            let row = view.upper() / f64::from(count.max(1));
+            if count == 0 || row <= 1.0 || view.page_size() <= 0.0 {
+                return None;
+            }
+            let around = view.page_size();
+            let first = ((view.value() - around) / row).max(0.0) as u32;
+            let last = ((view.value() + 2.0 * around) / row).ceil() as u32;
+            Some((first, last))
+        });
+        self.places.look_at(near);
     }
 
     /// The process (or app) of the selected row.
@@ -1136,7 +1185,10 @@ pub(crate) fn check_list() {
     ui.group.set_active(false);
     let order = || -> Vec<String> {
         (0..table.places.n_items())
-            .filter_map(|i| process_in(table.places.item(i)))
+            .filter_map(|i| {
+                let place = table.places.item(i).and_downcast::<places::Place>()?;
+                process_of(place.row().and_upcast())
+            })
             .map(|p| p.name())
             .collect()
     };
@@ -1168,7 +1220,10 @@ pub(crate) fn check_list() {
         ]
     );
     assert_eq!(table.selection.selected(), 4);
-    let selected = || process_in(table.selection.selected_item()).map(|p| p.name());
+    let selected = || {
+        let place = table.selection.selected();
+        table.process_at(place).map(|p| p.name())
+    };
     assert_eq!(selected().as_deref(), Some("Isolated Web Co"));
     assert!(ui.end_button.is_sensitive());
     // It ends: another process in its place is not selected instead.

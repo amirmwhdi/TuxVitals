@@ -6,7 +6,7 @@ use crate::modules::{self, ResourcePage, SyncPages};
 use crate::widgets::{set_subtitle, text_row, PageFrame};
 use adw::prelude::*;
 use gtk::glib;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use tuxvitals_core::{Sampler, Snapshot, SysRoot};
 
@@ -28,6 +28,8 @@ pub struct Pages {
     sync: Vec<(usize, SyncPages)>,
     /// The last snapshot, for a page that comes on screen.
     last: RefCell<Option<Snapshot>>,
+    /// The window cannot be seen: see [`Pages::set_unseen`].
+    unseen: Cell<bool>,
 }
 
 impl Pages {
@@ -71,6 +73,7 @@ impl Pages {
             entries: RefCell::default(),
             sync,
             last: RefCell::default(),
+            unseen: Cell::default(),
         });
         for (module, page) in found {
             this.add(module, page);
@@ -174,14 +177,34 @@ impl Pages {
             entry.page.record(&snapshot);
             let has_data = entry.page.has_data(&snapshot);
             entry.frame.set_has_data(has_data);
-            if entry.frame.is_mapped() {
+            if entry.frame.is_mapped() && !self.unseen.get() {
                 entry.show(&snapshot);
             }
         }
         self.last.replace(Some(snapshot));
-        if self.sidebar.is_mapped() {
+        if self.sidebar.is_mapped() && !self.unseen.get() {
             self.show_rows();
         }
+    }
+
+    /// Nobody can see the window (it is minimized or on another workspace):
+    /// only the graphs' history goes on. Or someone can again, and sees the
+    /// last values at once.
+    pub fn set_unseen(&self, unseen: bool) {
+        if self.unseen.replace(unseen) == unseen {
+            return;
+        }
+        crate::modules::processes::set_unseen(unseen);
+        if unseen {
+            return;
+        }
+        if let Some(snapshot) = &*self.last.borrow() {
+            let entries = self.entries.borrow().clone();
+            for entry in entries.iter().filter(|e| e.frame.is_mapped()) {
+                entry.show(snapshot);
+            }
+        }
+        self.show_rows();
     }
 
     /// Add and take away pages, and follow titles that change with it.

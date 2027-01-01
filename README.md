@@ -189,7 +189,8 @@ charge over the last day.
   on. It then reads every 5 seconds only.
 - **Smooth graphs** that scroll continuously, like GNOME System Monitor. You
   can turn this off to save power, and it pauses by itself while the
-  system's Power Saver mode or its reduced motion setting is on. Where
+  system's Power Saver mode or its reduced motion setting is on. While the
+  window is minimized or on another workspace, only the graphs' history goes on. Where
   nothing was measured, as while the computer slept, the line breaks.
 - **One slow part does not stop the rest:** every resource is read on a
   thread of its own, so a drive or driver that does not answer leaves only
