@@ -50,6 +50,8 @@ pub enum Protocol {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Health {
     pub protocol: Protocol,
+    /// The maker and the model, as UDisks names them.
+    pub model: String,
     /// A hard disk (it spins); `None` when UDisks does not know.
     pub rotational: Option<bool>,
     /// When UDisks last read the drive, in seconds since 1970.
@@ -419,10 +421,26 @@ const RELIABILITY: [u8; 6] = [
     198, // uncorrectable sectors
 ];
 
-/// SSD life left as a normalised value (100 when new): SSD life left,
-/// media wearout indicator, lifetime remaining, wear levelling count,
-/// reserved blocks.
-const WEAR: [u8; 5] = [231, 233, 202, 177, 169];
+/// SSD life left as a normalised value (100 when new), on whichever drive
+/// has them: SSD life left, wear levelling count, lifetime remaining.
+const WEAR: [u8; 3] = [231, 177, 202];
+
+/// Attributes that are the life left on some makers' drives only: the media
+/// wearout indicator and the remaining lifetime. On others the same numbers
+/// count what was written or bad blocks, and stay at 100 on a worn drive.
+const WEAR_OF: [(u8, &[&str]); 2] = [(233, &["intel", "solidigm"]), (169, &["innodisk"])];
+
+/// Makers whose drives are known to count something else in both (smartctl's
+/// drive database: NAND written, and bad blocks).
+const NO_WEAR: [&str; 3] = ["wdc", "wd", "sandisk"];
+
+/// Whether `model` names one of `makers`, as a word of its own.
+fn made_by(model: &str, makers: &[&str]) -> bool {
+    model
+        .to_lowercase()
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .any(|word| makers.contains(&word))
+}
 
 /// ATA attributes: sector counts, power cycles and, for SSDs, wear.
 fn apply_ata(health: &mut Health, reply: &glib::Variant) {
@@ -443,17 +461,20 @@ fn apply_ata(health: &mut Health, reply: &glib::Variant) {
 
     // The drive's own figure when it is an SSD that has one. Some drives
     // keep the temperature in 231; UDisks names it so.
-    let wear = (health.rotational == Some(false))
-        .then(|| {
-            WEAR.iter().find_map(|id| {
-                attributes
-                    .iter()
-                    .find(|a| a.id == *id && !a.name.contains("temperature"))
-                    .filter(|a| (1..=100).contains(&a.value))
-                    .map(|a| a.value as u8)
-            })
-        })
-        .flatten();
+    let ssd = health.rotational == Some(false);
+    let left = |id: u8| {
+        attributes
+            .iter()
+            .find(|a| a.id == id && !a.name.contains("temperature"))
+            .filter(|a| ssd && (1..=100).contains(&a.value))
+            .map(|a| a.value as u8)
+    };
+    let wear = WEAR_OF
+        .iter()
+        .filter(|(_, makers)| made_by(&health.model, makers))
+        .map(|(id, _)| *id)
+        .chain(WEAR)
+        .find_map(left);
     if let Some(wear) = wear {
         health.percent = Some(wear);
         health.estimated = false;
@@ -467,6 +488,13 @@ fn apply_ata(health: &mut Health, reply: &glib::Variant) {
         .filter(|a| RELIABILITY.contains(&a.id))
         .filter(|a| (1..=253).contains(&a.value) && (0..100).contains(&a.threshold))
         .map(|a| ((a.value - a.threshold) * 100 / (100 - a.threshold)).clamp(0, 100) as u8)
+        // What is the life left on some drives only counts as a hint.
+        .chain(
+            WEAR_OF
+                .iter()
+                .filter(|_| !made_by(&health.model, &NO_WEAR))
+                .filter_map(|(id, _)| left(*id)),
+        )
         .min();
     if let Some(margin) = margin {
         health.percent = Some(health.percent.map_or(margin, |p| p.min(margin)));
@@ -519,6 +547,7 @@ impl Drives {
 pub fn parse_objects(objects: &glib::Variant) -> Drives {
     let mut drives = Drives::default();
     let mut rotation: HashMap<String, i32> = HashMap::new();
+    let mut models: HashMap<String, String> = HashMap::new();
     for object in objects.iter() {
         let path = object.child_value(0);
         let Some(path) = path.str() else { continue };
@@ -537,6 +566,9 @@ pub fn parse_objects(objects: &glib::Variant) -> Drives {
                     if let Some(rpm) = lookup::<i32>(&props, "RotationRate") {
                         rotation.insert(path.to_owned(), rpm);
                     }
+                    let word = |key: &str| lookup::<String>(&props, key).unwrap_or_default();
+                    let model = format!("{} {}", word("Vendor"), word("Model"));
+                    models.insert(path.to_owned(), model.trim().to_owned());
                 }
                 Some("org.freedesktop.UDisks2.Block") => {
                     let device = lookup::<Vec<u8>>(&props, "Device").map(|bytes| {
@@ -557,6 +589,9 @@ pub fn parse_objects(objects: &glib::Variant) -> Drives {
         }
     }
     for (path, smart) in &mut drives.by_path {
+        if let (Some(health), Some(model)) = (&mut smart.health, models.remove(path)) {
+            health.model = model;
+        }
         if let (Some(health), Some(rpm)) = (&mut smart.health, rotation.get(path)) {
             if health.protocol == Protocol::Ata && *rpm >= 0 {
                 health.rotational = Some(*rpm > 0);
@@ -580,6 +615,8 @@ mod tests {
         drive.insert(iface.to_owned(), drive_props);
         let mut drive_iface = Props::new();
         drive_iface.insert("RotationRate".into(), rpm.to_variant());
+        drive_iface.insert("Vendor".into(), "ACME".to_variant());
+        drive_iface.insert("Model".into(), "Disk 1".to_variant());
         drive.insert("org.freedesktop.UDisks2.Drive".to_owned(), drive_iface);
 
         let block = |dev: &str| {
@@ -728,6 +765,48 @@ mod tests {
         finish(&mut health);
         assert_eq!(health.percent, Some(87));
         assert!(!health.estimated);
+    }
+
+    /// An SSD of `model` with these attributes' values: its health, and
+    /// whether that is an estimate.
+    fn ssd(model: &str, values: &[(u8, i32)]) -> (Option<u8>, bool) {
+        let mut health = sda(hard_disk(), 0).health.unwrap();
+        health.model = model.to_owned();
+        let attributes: Vec<_> = values
+            .iter()
+            .map(|(id, value)| attr(*id, "media-wearout-indicator", *value, 0, 0, UNIT_COUNT))
+            .collect();
+        apply_attributes(&mut health, &ata_reply(&attributes));
+        finish(&mut health);
+        (health.percent, health.estimated)
+    }
+
+    #[test]
+    fn what_was_written_is_not_taken_for_life_left() {
+        // 233 is the gigabytes written here, and 169 the bad blocks.
+        for model in ["WDC WDS500G2B0A-00SM50", "WD Blue SA510", "SanDisk SDSSDH3"] {
+            assert_eq!(ssd(model, &[(233, 100), (169, 100)]), (Some(100), true));
+            assert_eq!(ssd(model, &[(5, 60), (233, 100)]), (Some(60), true));
+        }
+        // SanDisk's servers' drives have the life left in 177.
+        assert_eq!(
+            ssd("SanDisk SDLF1DAR", &[(233, 100), (177, 12)]),
+            (Some(12), false)
+        );
+        assert_eq!(ssd("INTEL SSDSC2BB48", &[(233, 7)]), (Some(7), false));
+        assert_eq!(
+            ssd("InnoDisk Corp. 3MG2", &[(233, 100), (169, 31)]),
+            (Some(31), false)
+        );
+        // A maker nobody listed: a hint, and said to be one.
+        assert_eq!(ssd("ACME X1", &[(233, 44)]), (Some(44), true));
+    }
+
+    #[test]
+    fn the_model_comes_with_the_drive() {
+        let objects = objects(ATA, hard_disk(), 0);
+        let health = parse_objects(&objects).by_device()["sda"].health.clone();
+        assert_eq!(health.unwrap().model, "ACME Disk 1");
     }
 
     #[test]
