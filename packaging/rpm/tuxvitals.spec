@@ -1,5 +1,5 @@
 Name:           tuxvitals
-Version:        0.8.0
+Version:        0.8.1
 Release:        1%{?dist}
 Summary:        A modern system monitor for Linux
 # TuxVitals itself, and the crates linked in (THIRD-PARTY-LICENSES).
@@ -80,6 +80,22 @@ export CARGO_NET_OFFLINE=true
 %{_datadir}/icons/hicolor/symbolic/apps/io.github.amirmwhdi.TuxVitals-symbolic.svg
 
 %changelog
+* Sat Jan 02 2027 Amirmahdi <amirmwhdi@users.noreply.github.com> - 0.8.1-1
+- Hardly any work while the window is minimized or on another workspace, and less processor time in the process list and for the sensors
+- Hardware copies for bug reports leave out more: addresses in the names of USB Wi-Fi adapters, names of Bluetooth devices, and folders
+- tuxvitals --check-readings no longer prints hardware addresses, the Wi-Fi network, your user name or your folders
+- The Flatpak warns before it ends or suspends any part of the desktop session, and i3, openbox and other window managers are guarded too
+- Sleeping graphics cards (Intel Arc, and AMD on Linux 6.12 and older) are no longer woken by the search for sensors
+- A drive that does not answer no longer holds up the temperatures of the others, and an unused hard disk can spin down
+- One alert, not one a minute, for a graphics card that stays slowed down
+- WD and SanDisk SSDs no longer show what they have written as their life left
+- A battery that was taken out no longer counts as an empty one
+- The right power limit and PCIe link of Intel Arc cards
+- An empty DVD drive is no longer shown as a disk
+- Start at Login keeps working when it is turned on right after an upgrade
+- The Arch package needs libgcc only, not all of gcc-libs
+- The Arch package comes as .pkg.tar.zst only, without a copy named .pacman
+
 * Wed Dec 23 2026 Amirmahdi <amirmwhdi@users.noreply.github.com> - 0.8.0-1
 - A new name and logo: Corewatch is now TuxVitals. The packages replace the old ones and your settings move along; turn administrator access on again in Preferences
 - About half the processor time on the pages with graphs and in the process list, and a third of the memory on the first start

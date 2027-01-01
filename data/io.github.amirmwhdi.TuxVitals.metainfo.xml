@@ -45,27 +45,27 @@
 
   <screenshots>
     <screenshot type="default">
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/overview.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/overview.png</image>
       <caption>Every resource at a glance</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/processes.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/processes.png</image>
       <caption>Sort, search and end processes, with each app's download and upload speed</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/processor.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/processor.png</image>
       <caption>Total and per-core usage, frequency, power and temperature</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/graphics.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/graphics.png</image>
       <caption>Load, clocks, memory, temperature, power and fan of every graphics card</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/disks.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/disks.png</image>
       <caption>Activity, speeds, temperature and health of each drive</caption>
     </screenshot>
     <screenshot>
-      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.0/data/screenshots/light/network.png</image>
+      <image>https://raw.githubusercontent.com/amirmwhdi/TuxVitals/v0.8.1/data/screenshots/light/network.png</image>
       <caption>Download and upload speed per interface</caption>
     </screenshot>
   </screenshots>
@@ -108,6 +108,26 @@
   </branding>
 
   <releases>
+    <release version="0.8.1" date="2027-01-02">
+      <description>
+        <ul>
+          <li>Hardly any work while the window is minimized or on another workspace, and less processor time in the process list and for the sensors</li>
+          <li>Hardware copies for bug reports leave out more: addresses in the names of USB Wi-Fi adapters, names of Bluetooth devices, and folders</li>
+          <li>tuxvitals --check-readings no longer prints hardware addresses, the Wi-Fi network, your user name or your folders</li>
+          <li>The Flatpak warns before it ends or suspends any part of the desktop session, and i3, openbox and other window managers are guarded too</li>
+          <li>Sleeping graphics cards (Intel Arc, and AMD on Linux 6.12 and older) are no longer woken by the search for sensors</li>
+          <li>A drive that does not answer no longer holds up the temperatures of the others, and an unused hard disk can spin down</li>
+          <li>One alert, not one a minute, for a graphics card that stays slowed down</li>
+          <li>WD and SanDisk SSDs no longer show what they have written as their life left</li>
+          <li>A battery that was taken out no longer counts as an empty one</li>
+          <li>The right power limit and PCIe link of Intel Arc cards</li>
+          <li>An empty DVD drive is no longer shown as a disk</li>
+          <li>Start at Login keeps working when it is turned on right after an upgrade</li>
+          <li>The Arch package needs libgcc only, not all of gcc-libs</li>
+          <li>The Arch package comes as .pkg.tar.zst only, without a copy named .pacman</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-23">
       <description>
         <ul>

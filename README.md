@@ -299,7 +299,7 @@ Flatpak have `linux-` before the architecture, and the `.deb` files say
 | `.flatpak` | Any distribution with Flatpak |
 | `.deb` | Ubuntu 24.04 LTS and newer and the distributions built on it (Linux Mint 22, Pop!_OS 24.04), Debian 13 and newer |
 | `.rpm` | Fedora (the spec in `packaging/rpm` builds on openSUSE too) |
-| `.pkg.tar.zst`, `.pacman` | Arch Linux and its derivatives (Manjaro, EndeavourOS, CachyOS); the same package under two names |
+| `.pkg.tar.zst` | Arch Linux and its derivatives (Manjaro, EndeavourOS, CachyOS) |
 | `.AppImage` | Any distribution with GTK 4.14 and libadwaita 1.5 or newer installed |
 
 Download the one file for your system, then run its line in the folder you
@@ -309,7 +309,7 @@ saved it to:
 flatpak install --user ./tuxvitals-*.flatpak
 sudo apt install ./tuxvitals-*.deb
 sudo dnf install ./tuxvitals-*.rpm
-sudo pacman -U ./tuxvitals-*.pkg.tar.zst   # or the .pacman file
+sudo pacman -U ./tuxvitals-*.pkg.tar.zst
 ```
 
 Releases contain only installable packages: the program, its desktop entry,
@@ -526,8 +526,8 @@ takes only what passed CI. Once it is merged, tag the merge and push the tag:
 
 ```sh
 git switch main && git pull
-git tag v0.8.0
-git push origin v0.8.0
+git tag v0.8.1
+git push origin v0.8.1
 ```
 
 The Release workflow (`.github/workflows/release.yml`) then runs the CI
