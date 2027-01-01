@@ -30,7 +30,7 @@ pub struct Zram {
 impl Zram {
     /// How many times smaller the data got (e.g. 3.1).
     pub fn ratio(&self) -> Option<f32> {
-        (self.in_ram > 0).then(|| self.original as f32 / self.in_ram as f32)
+        (self.in_ram > 0).then_some(self.original as f32 / self.in_ram as f32)
     }
 }
 

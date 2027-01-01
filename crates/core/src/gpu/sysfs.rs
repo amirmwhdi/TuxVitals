@@ -377,7 +377,7 @@ pub fn read_files(f: &Files) -> Reading {
     // The duty belongs to the first fan.
     let duty = read_num::<f32>(&f.pwm).and_then(|duty| {
         let max = read_num::<f32>(&f.pwm_max).unwrap_or(255.0);
-        (max > 0.0 && duty <= max).then(|| duty / max)
+        (max > 0.0 && duty <= max).then_some(duty / max)
     });
     let mut fans: Vec<Fan> = f
         .fans

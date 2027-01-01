@@ -473,7 +473,7 @@ impl Nvml {
         };
         let energy_j = api.nvmlDeviceGetTotalEnergyConsumption.and_then(|f| {
             let mut mj = 0u64;
-            (unsafe { f(d, &mut mj) } == SUCCESS).then(|| mj as f64 / 1000.0)
+            (unsafe { f(d, &mut mj) } == SUCCESS).then_some(mj as f64 / 1000.0)
         });
         Reading {
             usage,
@@ -564,7 +564,7 @@ impl Nvml {
             .and_then(|f| {
                 let (mut min, mut max) = (0, 0);
                 (unsafe { f(d, &mut min, &mut max) } == SUCCESS && max > 0)
-                    .then(|| (min as f32 / 1000.0, max as f32 / 1000.0))
+                    .then_some((min as f32 / 1000.0, max as f32 / 1000.0))
             });
         Specs {
             driver_version,

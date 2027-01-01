@@ -383,7 +383,7 @@ fn read_battery(det: &mut BatteryDetector) -> BatteryDevice {
     // `capacity` is missing on a few drivers: the energy gives it.
     let capacity = read_u64("capacity")
         .map(|c| c as f32 / 100.0)
-        .or_else(|| match (energy_wh, energy_full_wh) {
+        .or(match (energy_wh, energy_full_wh) {
             (Some(now), Some(full)) if full > 0.0 => Some((now / full) as f32),
             _ => None,
         })

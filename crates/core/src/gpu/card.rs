@@ -374,7 +374,7 @@ impl Card {
         let secs = now.since(&then)?.as_secs_f64();
         let joules = energy - then_j;
         (secs > 0.1 && joules >= 0.0)
-            .then(|| (joules / secs) as f32)
+            .then_some((joules / secs) as f32)
             .filter(|w| *w <= sysfs::POWER_MAX_W)
     }
 }
