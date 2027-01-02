@@ -373,6 +373,7 @@ jobs:
           path: artifacts
           merge-multiple: true
       - name: Only installable packages, named by architecture
+        # TuxVitals finds its updates by these names (crates/app/src/updates).
         # GitHub lists a release's files by name. Every file is named
         # tuxvitals-<version>-<architecture>.<format>, so each architecture's
         # packages are listed together: aarch64's, then x86_64's.

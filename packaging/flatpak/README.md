@@ -30,7 +30,7 @@ These permissions are there for single pages:
 
 - `--share=network`: without it the sandbox has its own network namespace
   with only `lo`, and the Network page would show nothing. TuxVitals itself
-  never connects anywhere.
+  connects only to GitHub, for updates (`crates/app/src/updates`).
 - `--talk-name=org.freedesktop.Flatpak`: the sandbox has its own process
   namespace, so the Processes page runs a small shell script on the host
   with `flatpak-spawn --host` (see `crates/core/src/process/source.rs`). The
@@ -42,7 +42,8 @@ These permissions are there for single pages:
   the process's start time is checked, so a pid reused by another process
   is never touched. The per-process download and upload
   speeds come from the kernel's socket statistics (netlink), which the
-  shared network namespace already allows.
+  shared network namespace already allows. An update is installed with the
+  host's `flatpak install`, and started with `flatpak run`.
 - `--system-talk-name=org.freedesktop.UDisks2`: the Disks page shows each
   drive's SMART health, and SATA drive temperatures, which the kernel only
   exposes with the `drivetemp` module loaded; both come from UDisks, which

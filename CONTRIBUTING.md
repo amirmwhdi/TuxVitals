@@ -90,7 +90,7 @@ TUXVITALS_SYSROOT=crates/core/tests/fixtures/laptop \
 
 ```
 crates/core      reads /proc and /sys into plain numbers; knows nothing of GTK
-crates/app       the GTK app: pages, widgets, alerts, settings
+crates/app       the GTK app: pages, widgets, alerts, settings, updates
 crates/daemon    the optional system service ("administrator access")
 data/ui/stable   the UI layout, in Blueprint (the Graphics pages are built in code)
 packaging        Flatpak, Arch, Debian and RPM recipes

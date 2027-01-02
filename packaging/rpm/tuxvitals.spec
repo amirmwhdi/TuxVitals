@@ -29,8 +29,10 @@ BuildRequires:  systemd-rpm-macros
 
 # GTK and libadwaita come in through rpm's automatic library
 # dependencies, under each distribution's own package names.
-# pkexec, to turn the system service on from Preferences.
+# pkexec, to turn the system service on from Preferences and to install
+# updates, which curl fetches.
 Recommends:     polkit
+Recommends:     curl
 # Its name up to 0.7.
 Obsoletes:      corewatch < 0.8
 

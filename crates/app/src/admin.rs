@@ -6,6 +6,7 @@
 //! service now and with every boot. The collectors connect to it by
 //! themselves within a few seconds, so nothing restarts.
 
+use crate::pkexec::{self, Outcome};
 use crate::toast;
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -85,67 +86,20 @@ async fn change(dialog: &adw::PreferencesDialog, row: &adw::ActionRow, button: &
     show(row, button, now);
 }
 
-/// What came of asking for a change.
-#[derive(Debug, PartialEq, Eq)]
-enum Outcome {
-    Done,
-    /// The user closed the password dialog: nothing to say.
-    Cancelled,
-    /// With a message for the user.
-    Failed(String),
-}
-
-/// `pkexec systemctl <verb> --now tuxvitals-daemon.service` (`restart`
+/// `systemctl <verb> --now tuxvitals-daemon.service` as root (`restart`
 /// without `--now`).
 async fn systemctl(verb: &str) -> Outcome {
-    let failed = |message: &str| Outcome::Failed(message.to_owned());
-    let Some(pkexec) = glib::find_program_in_path("pkexec") else {
-        return failed("pkexec was not found: install polkit to turn the service on");
-    };
     let Some(systemctl) = glib::find_program_in_path("systemctl") else {
-        return failed("systemctl was not found: this system does not use systemd");
+        return Outcome::Failed(String::from(
+            "systemctl was not found: this system does not use systemd",
+        ));
     };
-    let mut argv: Vec<&OsStr> = vec![pkexec.as_os_str(), systemctl.as_os_str(), OsStr::new(verb)];
+    let mut command = vec![systemctl.as_os_str(), OsStr::new(verb)];
     if verb != "restart" {
-        argv.push(OsStr::new("--now"));
+        command.push(OsStr::new("--now"));
     }
-    argv.push(OsStr::new(helper::UNIT));
-    let process = match gio::Subprocess::newv(&argv, gio::SubprocessFlags::STDERR_PIPE) {
-        Ok(process) => process,
-        Err(e) => return Outcome::Failed(e.to_string()),
-    };
-    let stderr = match process.communicate_utf8_future(None).await {
-        Ok((_, stderr)) => stderr.map(String::from).unwrap_or_default(),
-        Err(e) => return Outcome::Failed(e.to_string()),
-    };
-    // A signal leaves no exit status.
-    let code = process.has_exited().then(|| process.exit_status());
-    let outcome = outcome(verb, code, stderr.trim());
-    if let Outcome::Failed(_) = outcome {
-        tracing::warn!(
-            verb,
-            ?code,
-            stderr = stderr.trim(),
-            "the service did not change"
-        );
-    }
-    outcome
-}
-
-/// What pkexec's exit status (pkexec(1)) and error text mean.
-fn outcome(verb: &str, code: Option<i32>, stderr: &str) -> Outcome {
-    match code {
-        Some(0) => Outcome::Done,
-        Some(126) => Outcome::Cancelled,
-        // Not authorized, or nobody to ask: a desktop without a polkit
-        // agent shows no password dialog at all.
-        Some(127) => Outcome::Failed(String::from(
-            "Not authorized. If no password dialog appeared, this desktop runs no polkit \
-             authentication agent",
-        )),
-        _ if stderr.is_empty() => Outcome::Failed(format!("Could not {verb} the system service")),
-        _ => Outcome::Failed(format!("Could not {verb} the system service: {stderr}")),
-    }
+    command.push(OsStr::new(helper::UNIT));
+    pkexec::run(&command, &format!("Could not {verb} the system service")).await
 }
 
 fn show(row: &adw::ActionRow, button: &gtk::Button, state: Availability) {
@@ -205,24 +159,5 @@ fn show(row: &adw::ActionRow, button: &gtk::Button, state: Availability) {
         button.add_css_class("suggested-action");
     } else {
         button.remove_css_class("suggested-action");
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_a_closed_password_dialog_goes_without_a_word() {
-        assert_eq!(outcome("enable", Some(0), ""), Outcome::Done);
-        assert_eq!(outcome("enable", Some(126), "x"), Outcome::Cancelled);
-        let text = |code, stderr| match outcome("enable", code, stderr) {
-            Outcome::Failed(text) => text,
-            other => panic!("{other:?}"),
-        };
-        assert!(text(Some(127), "").contains("polkit"));
-        assert_eq!(text(Some(1), ""), "Could not enable the system service");
-        assert!(text(Some(5), "Unit not found").ends_with("Unit not found"));
-        assert!(!text(None, "").is_empty());
     }
 }

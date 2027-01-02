@@ -88,51 +88,41 @@ pub fn text(path: &Path, every: Duration) -> Option<String> {
     if every.is_zero() {
         return super::read_trimmed(path);
     }
-    // Another page may forget the file while this one waits for it: once more.
-    look(path, every)
-        .or_else(|| look(path, every))
-        .unwrap_or_default()
-}
-
-/// [`text`]; `None` when the file was forgotten meanwhile.
-fn look(path: &Path, every: Duration) -> Option<Option<String>> {
-    let due = {
-        let mut all = readings();
+    let started = Instant::now();
+    let mut all = readings();
+    loop {
+        // Looked up again after each wait: another page may have had the file
+        // forgotten meanwhile, and then it is asked anew.
         let reading = all.entry(path.to_path_buf()).or_default();
         reading.wanted = Some(Instant::now());
         if let Some(value) = reading.within(every) {
-            return Some(value);
+            return value;
         }
-        reading.asking.is_none()
-    };
-    if due {
-        let did = activity(path, every);
-        let mut all = readings();
-        let reading = all.get_mut(path)?;
-        // A hard disk nobody used since: asking would keep it from sleeping.
-        if did.is_some() && did == reading.activity && reading.last.is_some() {
-            return Some(reading.within(2 * every).flatten());
-        }
-        if reading.asking.is_none() {
-            let now = Instant::now();
-            reading.activity = did;
-            reading.asking = Some(now);
-            // Files of devices that are gone are asked for no more.
-            all.retain(|_, r| {
-                r.asking.is_some() || r.wanted.is_some_and(|at| at.elapsed() < 2 * DRIVETEMP)
-            });
-            drop(all);
-            ask(path, now);
-        }
-    }
-    let mut all = readings();
-    loop {
-        let reading = all.get(path)?;
-        let left = reading
-            .asking
-            .map_or(Duration::ZERO, |since| WAIT.saturating_sub(since.elapsed()));
+        let since = match reading.asking {
+            Some(since) => since,
+            None => {
+                let did = activity(path, every);
+                // A hard disk nobody used since: asking would keep it from
+                // sleeping.
+                if did.is_some() && did == reading.activity && reading.last.is_some() {
+                    return reading.within(2 * every).flatten();
+                }
+                let now = Instant::now();
+                if !ask(path, now) {
+                    return None;
+                }
+                reading.activity = did;
+                reading.asking = Some(now);
+                // Files of devices that are gone are asked for no more.
+                all.retain(|_, r| {
+                    r.asking.is_some() || r.wanted.is_some_and(|at| at.elapsed() < 2 * DRIVETEMP)
+                });
+                now
+            }
+        };
+        let left = WAIT.saturating_sub(since.elapsed().max(started.elapsed()));
         if left.is_zero() {
-            return Some(reading.within(2 * every).flatten());
+            return all.get(path)?.within(2 * every).flatten();
         }
         all = ANSWERED
             .wait_timeout(all, left)
@@ -142,8 +132,8 @@ fn look(path: &Path, every: Duration) -> Option<Option<String>> {
 }
 
 /// Read the file at `path` on a new thread, and keep what it gives. `since`
-/// names this reading.
-fn ask(path: &Path, since: Instant) {
+/// names this reading. `false` when there is no thread to be had.
+fn ask(path: &Path, since: Instant) -> bool {
     let file = path.to_path_buf();
     let read = move || {
         let value = super::read_trimmed(&file);
@@ -160,10 +150,10 @@ fn ask(path: &Path, since: Instant) {
     let started = std::thread::Builder::new()
         .name("tv-slow-sensor".into())
         .spawn(read);
-    if let Err(error) = started {
+    if let Err(error) = &started {
         tracing::debug!(%error, "no thread to read a sensor");
-        readings().remove(path);
     }
+    started.is_ok()
 }
 
 /// What the hard disk behind a drivetemp sensor has read and written, which
@@ -240,6 +230,26 @@ mod tests {
         });
         assert!(answered);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_forgotten_while_it_is_waited_for_is_asked_anew() {
+        let path = std::env::temp_dir().join(format!("tuxvitals-forgot-{}", std::process::id()));
+        std::fs::write(&path, "41000\n").unwrap();
+        let missed: usize = std::thread::scope(|scope| {
+            let look = || {
+                (0..300)
+                    .filter(|_| {
+                        forget(&path);
+                        milli(&path, NVME).is_none()
+                    })
+                    .count()
+            };
+            let pages: Vec<_> = (0..4).map(|_| scope.spawn(look)).collect();
+            pages.into_iter().map(|p| p.join().unwrap()).sum()
+        });
+        assert_eq!(missed, 0);
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]
