@@ -23,7 +23,13 @@ Only the latest release gets fixes.
 - **What TuxVitals does to processes:** ending, suspending or slowing down
   another one than the user chose.
 - **The Flatpak's host access:** the fixed scripts in
-  `crates/core/src/process/` are all it is meant to run outside the sandbox.
+  `crates/core/src/process/`, and `flatpak` for an update, are all it is meant
+  to run outside the sandbox.
+- **Updates** (`crates/app/src/updates/`): installing anything but a newer
+  release of this repository, as root above all. A package is fetched over
+  HTTPS and its SHA-256 compared with the release's list, for root's own copy
+  once more. The list is trusted because GitHub serves it: it is not signed,
+  and who can publish a release here can publish an update.
 - **`--dump-hardware`:** anything in the copy that identifies a person or a
   machine. Copies are attached to public issues.
 

@@ -17,11 +17,14 @@ mod format;
 mod logging;
 mod modules;
 mod pages;
+mod pkexec;
 mod preferences;
+mod program;
 mod sampling;
 mod settings;
 mod shortcuts;
 mod toast;
+mod updates;
 mod widgets;
 mod window;
 
@@ -37,7 +40,11 @@ fn main() -> glib::ExitCode {
         Ok(Command::Run {
             verbose,
             background,
-        }) => run(verbose, background),
+        }) => {
+            let code = run(verbose, background);
+            updates::start_next();
+            code
+        }
         Ok(Command::Version) => {
             println!("tuxvitals {}", config::VERSION);
             glib::ExitCode::SUCCESS

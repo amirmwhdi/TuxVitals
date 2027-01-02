@@ -8,10 +8,10 @@ use crate::settings::{
     AlertSettings, AppSettings, StartPage, ThemeMode, UpdateSpeed, HISTORY_MINUTES,
     TEMPERATURE_LIMITS,
 };
-use crate::{autostart, sampling, toast};
+use crate::{autostart, sampling, toast, updates};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::glib;
+use gtk::{gio, glib};
 use std::cell::Cell;
 
 mod imp {
@@ -62,6 +62,8 @@ mod imp {
         pub ignored_button: TemplateChild<gtk::Button>,
         /// Set while a row is filled, not changed by the user.
         pub filling: Cell<bool>,
+        #[template_child]
+        pub updates_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub admin_row: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -152,6 +154,7 @@ impl PreferencesDialog {
         dialog.fill_units(&settings);
         dialog.fill_alerts(&settings);
         dialog.fill_background(&settings);
+        dialog.fill_updates(&settings);
         let imp = dialog.imp();
         crate::admin::attach(&dialog, &imp.admin_row, &imp.admin_button);
         dialog
@@ -204,6 +207,30 @@ impl PreferencesDialog {
         imp.interval_row.connect_selected_notify(|row| {
             AppSettings::change(|s| s.speed = UpdateSpeed::from_index(row.selected()));
             sampling::refresh();
+        });
+    }
+
+    fn fill_updates(&self, settings: &AppSettings) {
+        let row = self.imp().updates_row.get();
+        row.set_active(settings.look_for_updates);
+        row.set_subtitle(
+            "Asks GitHub when TuxVitals starts and once a day. Sends nothing about you or this \
+             computer, and installs nothing by itself.",
+        );
+        row.connect_active_notify(|row| {
+            AppSettings::change(|s| s.look_for_updates = row.is_active());
+        });
+        glib::spawn_future_local(async move {
+            if !gio::spawn_blocking(updates::possible)
+                .await
+                .unwrap_or(false)
+            {
+                row.set_sensitive(false);
+                row.set_subtitle(
+                    "Not for this TuxVitals: it did not come from a package it could replace. \
+                     Update it the way you installed it.",
+                );
+            }
         });
     }
 

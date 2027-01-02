@@ -246,6 +246,10 @@ pub struct AppSettings {
     /// `None` until the user first resizes it.
     pub window_size: Option<(i32, i32)>,
     pub window_maximized: bool,
+    /// Ask GitHub for a newer version at the start and once a day.
+    pub look_for_updates: bool,
+    /// The version the user does not want to hear about again.
+    pub skipped_version: String,
 }
 
 /// Columns hidden until the user shows them (right click on a column's
@@ -276,6 +280,8 @@ impl Default for AppSettings {
             ignored_busy: Vec::new(),
             window_size: None,
             window_maximized: false,
+            look_for_updates: true,
+            skipped_version: String::new(),
         }
     }
 }
@@ -493,6 +499,11 @@ impl AppSettings {
                 // A size that fits no screen is a broken file.
                 .filter(|(w, h)| (200..=16_384).contains(w) && (200..=16_384).contains(h)),
             window_maximized: key_file.boolean("Window", "maximized").unwrap_or(false),
+            look_for_updates: key_file.boolean("Updates", "look").unwrap_or(true),
+            skipped_version: key_file
+                .string("Updates", "skipped_version")
+                .map(String::from)
+                .unwrap_or_default(),
             alerts: {
                 let default = AlertSettings::default();
                 let flag = |key: &str, d: bool| key_file.boolean("Alerts", key).unwrap_or(d);
@@ -584,6 +595,8 @@ impl AppSettings {
             key_file.set_integer("Window", "height", height);
         }
         key_file.set_boolean("Window", "maximized", self.window_maximized);
+        key_file.set_boolean("Updates", "look", self.look_for_updates);
+        key_file.set_string("Updates", "skipped_version", &self.skipped_version);
         let a = &self.alerts;
         key_file.set_boolean("Alerts", "enabled", a.enabled);
         key_file.set_double("Alerts", "temperature_c", short(a.temperature_c));
@@ -708,6 +721,8 @@ mod tests {
             ignored_busy: vec!["org.blender.Blender".into(), "a;b".into()],
             window_size: Some((800, 600)),
             window_maximized: true,
+            look_for_updates: false,
+            skipped_version: "0.9.0".to_owned(),
         };
         saved.write_to(&dir.file()).unwrap();
         assert_eq!(AppSettings::read_from(&dir.file()), saved);

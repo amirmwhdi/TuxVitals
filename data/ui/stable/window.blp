@@ -16,6 +16,11 @@ menu primary_menu {
 
   section {
     item {
+      label: "Check for Updates";
+      action: "app.check-updates";
+    }
+
+    item {
       label: "About TuxVitals";
       action: "app.about";
     }
@@ -83,6 +88,10 @@ template $TvWindow: Adw.ApplicationWindow {
         child: Adw.ToolbarView {
           [top]
           Adw.HeaderBar {}
+
+          // Filled in updates/mod.rs when there is a newer version.
+          [top]
+          Adw.Banner update_banner {}
 
           content: Stack main_stack {
             StackPage {

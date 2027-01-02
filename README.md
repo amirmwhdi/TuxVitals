@@ -46,7 +46,8 @@ are working, how warm everything is, and which apps are behind it.
 - **Catch trouble early.** Drive health, and a notification when something
   runs hot or full.
 - **Light and private.** It reads the Linux kernel's own numbers, needs no
-  password, and never connects to the internet.
+  password, and sends nothing about you anywhere. The one thing it asks the
+  internet is whether there is a newer version, and you can turn that off.
 
 It follows your light or dark style and your accent color, and fits a
 phone-sized window as well as a large monitor.
@@ -200,6 +201,8 @@ charge over the last day.
 - **Fits any screen:** the layout adapts down to 360 pixels wide.
 - **Tells you when something goes wrong:** if a data source stops answering,
   a banner says so instead of showing stale numbers.
+- **Updates itself:** when there is a newer release, a banner offers it, and
+  one click installs it in the place of this one (see [Updates](#updates)).
 
 ### Preferences
 
@@ -216,6 +219,7 @@ charge over the last day.
 | Alerts | On or off, and the limits for temperature, memory and disks |
 | Keep watching in the background | On or off |
 | Start at login | On or off, without a window (not in the Flatpak) |
+| Look for new versions | On or off (see [Updates](#updates)) |
 | Administrator access | Turn the system service on or off (see [below](#administrator-access)) |
 
 ### Graphics cards
@@ -318,6 +322,25 @@ icon and metainfo. Recipes for distribution repositories are in
 tarball GitHub serves, and the Debian package builds offline from a tarball
 with vendored crates (`scripts/vendored-tarball.sh`).
 
+### Updates
+
+TuxVitals looks for a newer release when it starts and once a day, and when
+you choose **Check for Updates** in its menu. It then offers the package of the
+kind you have, and installs it when you say so:
+
+| Installed from | What an update does |
+| --- | --- |
+| `.AppImage` | The new file takes the old one's place in the same folder, and the old one is deleted. A version in the file's name is brought up to date; a name of your own stays. |
+| `.deb`, `.rpm`, `.pkg.tar.zst` | Your package manager (`apt-get`, `dnf`, `zypper` or `pacman`) installs the new package over the old one, after an administrator's password |
+| `.flatpak` | `flatpak` installs the new bundle over the old one, for you or for the system, as before |
+
+A TuxVitals built from source, from another package, or on an image-based
+system (Fedora Silverblue) cannot replace itself: **Check for Updates** only
+tells you that there is a newer version. Updates need `curl`.
+
+Packages come from this repository's releases over HTTPS, and one whose
+SHA-256 is not the one the release lists is not installed.
+
 ### Coming from Corewatch
 
 TuxVitals was called Corewatch up to version 0.7. The `.deb`, `.rpm` and Arch
@@ -376,8 +399,14 @@ cargo test --workspace                                # the tests (see tests/REA
 
 ## Privacy and permissions
 
-TuxVitals reads `/proc` and `/sys` and nothing leaves your computer. It never
-connects to the internet, and it needs no root password.
+TuxVitals reads `/proc` and `/sys`, needs no root password, and nothing it
+reads leaves your computer.
+
+It connects to the internet for one thing, [updates](#updates): it fetches the
+list of the newest release's files from GitHub, which sees your IP address as
+with any download, and nothing about you or your computer. Turn **Look for New
+Versions** off in Preferences, and it connects only when you choose **Check for
+Updates**.
 
 ### Administrator access
 
@@ -429,14 +458,15 @@ host's processes, app icons and graphics card names, asks UDisks for drive
 temperatures and health, and runs the host's `kill` when you end a process. Two of them
 are broader than a monitor would like, and are worth knowing about:
 
-- **Network access** (`--share=network`) is only there so the sandbox sees
-  your computer's network interfaces instead of an empty one of its own.
-  TuxVitals opens no internet connection.
+- **Network access** (`--share=network`) is there so the sandbox sees your
+  computer's network interfaces instead of an empty one of its own, and to
+  look for [updates](#updates).
 - **Running commands outside the sandbox** (`--talk-name=org.freedesktop.Flatpak`)
   lets the Processes page see every process and act on the one you choose.
   What it runs on the host is fixed in the code: small shell scripts that
-  read `/proc` (`crates/core/src/process/source.rs` and `details.rs`), and
-  `kill` or `renice` for the process you picked; nothing else.
+  read `/proc` (`crates/core/src/process/source.rs` and `details.rs`),
+  `kill` or `renice` for the process you picked, and `flatpak` to install an
+  update you agreed to and start it; nothing else.
 
 If you would rather not grant either, install the `.deb`, `.rpm` or Arch
 package instead, which need no extra permissions, or take them away from

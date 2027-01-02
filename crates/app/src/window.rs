@@ -6,6 +6,7 @@
 
 use crate::pages::Pages;
 use crate::settings::{AppSettings, StartPage};
+use crate::updates::Updates;
 use crate::{alerts, config, logging, sampling, settings, toast};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -28,6 +29,8 @@ mod imp {
         pub sidebar: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub content_page: TemplateChild<adw::NavigationPage>,
+        #[template_child]
+        pub update_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub main_stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -138,6 +141,12 @@ fn open(app: &adw::Application) -> Window {
     add_page_actions(app, &window, &pages);
     crate::shortcuts::set_accels(app);
     connect_close(&window);
+    let updates = Updates::new(&window);
+    // A made-up machine (a test, a screenshot) is no installation.
+    if root.is_host() {
+        updates.watch();
+    }
+    add_action(app, "check-updates", move || updates.look_now());
     window.connect_suspended_notify(glib::clone!(
         #[weak]
         pages,

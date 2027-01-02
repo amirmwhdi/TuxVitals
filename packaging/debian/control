@@ -19,7 +19,7 @@ Rules-Requires-Root: no
 Package: tuxvitals
 Architecture: any
 Depends: ${shlibs:Depends}, ${misc:Depends}
-Recommends: pkexec | policykit-1
+Recommends: pkexec | policykit-1, curl
 Conflicts: corewatch
 Replaces: corewatch
 Description: modern system monitor for Linux

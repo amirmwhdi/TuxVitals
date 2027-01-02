@@ -68,6 +68,15 @@ template $TvPreferencesDialog: Adw.PreferencesDialog {
       }
     }
 
+    Adw.PreferencesGroup {
+      title: "Updates";
+
+      // The subtitle is set in preferences.rs.
+      Adw.SwitchRow updates_row {
+        title: "Look for New Versions";
+      }
+    }
+
     // Filled in admin.rs from the state of the system service.
     Adw.PreferencesGroup {
       title: "Administrator Access";

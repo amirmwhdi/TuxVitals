@@ -12,7 +12,8 @@ makedepends=('cargo' 'meson' 'blueprint-compiler')
 replaces=('corewatch')
 conflicts=('corewatch')
 install=tuxvitals.install
-optdepends=('polkit: to turn on administrator access from Preferences')
+optdepends=('polkit: to turn on administrator access from Preferences, and to install updates'
+            'curl: to look for updates')
 # The release profile keeps the function names, for the log's backtraces, and
 # nothing else: no -debug package, and no stripping.
 options=('!debug' '!strip')
